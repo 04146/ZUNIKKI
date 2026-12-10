@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ずにっき</title>
+<meta name="claude:search" content="食べたものの思い出を、丸や三角などの図形スタンプを紙に押して絵にするスマホ向けの絵日記アプリの試作。半透明のインクが重なる版画のような質感で、器や麺、湯気、人や顔のスタンプを組み合わせて1日1枚描き、一覧にためていく。積み木やスタンプ遊びのような絵日記。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&display=swap">
+<style>
+/* レイアウト：スマホ1画面に収まるアプリ。紙と版画インクの世界で統一（ライトのみ）。
+   画面デザインは後でFigmaの案に差し替える前提の仮の見た目 */
+:root{
+  color-scheme: light;
+  /* 色は基本この3つ：地・パレット・線と文字 */
+  --page:#FEFAEF;      /* 画面の地・紙 */
+  --pal:#E2CA9E;       /* パレット・下の棚 */
+  --ink:#2D2D2D;       /* アイコン・文字・線 */
+  --paper:#F5EDD8;     /* キャンバスと見本の紙 */
+  --muted:#6B6457;     /* 補足の文字（線の色をうすくしたもの） */
+  --line:#2D2D2D;
+  --chip:#E2CA9E;
+  --accent:#2D2D2D;    /* 主ボタン */
+  --on-accent:#FEFAEF;
+  --wood:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Cfilter id='w' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.11' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 -0.3 1.03 0 0 0 -0.3 0.94 0 0 0 -0.3 0.77 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='400' height='200' filter='url(%23w)'/%3E%3C/svg%3E");
+  --r:14px;            /* 角のR：すべて共通 */
+  --lw:1.5px;          /* 線の太さ：すべて共通 */
+  --font-display:"Kiwi Maru","Hiragino Maru Gothic ProN","Yu Gothic",serif;
+  --font-body:"Kiwi Maru","Hiragino Maru Gothic ProN","Yu Gothic",serif;
+}
+[hidden]{display:none!important}
+html{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#app{height:100%;max-width:520px;margin:0 auto;display:flex}
+.screen{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;padding-inline:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
+.top h1,.top h2{font-family:var(--font-display);font-weight:700;margin:0}
+.top h1{font-size:22px}
+.top h2{font-size:17px}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:0;background:transparent;font-size:22px;line-height:1;display:grid;place-items:center}
+.icon-btn:hover{background:var(--chip)}
+.link{border:0;background:none;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:8px 4px;font-size:14px}
+.btn{border:var(--lw) solid var(--line);background:var(--page);border-radius:var(--r);padding:10px 16px;font-size:14px}
+.btn:hover{border-color:var(--muted)}
+.btn.danger{color:#B23A2A}
+.btn-primary{border:0;background:var(--accent);color:var(--on-accent);border-radius:var(--r);padding:13px 20px;font-weight:700;font-size:16px}
+.btn-primary:hover{filter:brightness(1.05)}
+.btn-primary.small{padding:8px 16px;font-size:14px;border-radius:10px}
+.wide{width:100%}
+.bottom-bar{display:flex;flex-direction:column;align-items:center;gap:4px;padding-block:12px 16px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#FFFDF8;padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);z-index:30}
+
+/* ホーム */
+.home-body{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:16px;padding-bottom:8px}
+.draft-card{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#FFFDF8;border:1px dashed var(--muted);border-radius:14px;padding:12px 14px}
+.draft-card p{margin:0;font-size:14px}
+.entries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.entry{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:6px;min-width:0}
+.entry canvas{width:100%;aspect-ratio:1}
+.e-date{font-family:var(--font-display);font-weight:700;font-size:14px}
+.e-memo{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:24px 8px;color:var(--muted)}
+.empty canvas{width:180px;height:180px;border-radius:12px;margin-bottom:8px}
+.empty-title{font-family:var(--font-display);font-weight:700;font-size:18px;color:var(--ink);margin:0}
+.empty p{margin:0;max-width:24em}
+
+/* 思い出す */
+.recall-body{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:20px;padding:8px 4px 4px;margin-inline:-4px}
+.field{display:flex;flex-direction:column;gap:6px;width:100%}
+.field > span{font-size:14px;font-weight:500}
+.field > span.q{font-size:24px}
+textarea{resize:none;line-height:1.6}
+input[type="date"]{-webkit-appearance:none;appearance:none;display:block;min-height:50px;text-align:left}
+input[type="date"]::-webkit-date-and-time-value{text-align:left}
+.q{font-family:var(--font-display);font-weight:500;font-size:24px;line-height:1.4;margin:12px 0 0;text-wrap:balance}
+input[type="text"],input[type="date"],textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--page);border:var(--lw) solid var(--line);border-radius:var(--r);padding:12px 14px;width:100%;box-sizing:border-box}
+.hint{margin:0;font-size:14px;color:var(--muted)}
+
+/* 描く画面：上＝家・完成、メモ用紙のキャンバス、その下に見本（同じメモ用紙）とパレット、いちばん下＝ジャンルのタブと中身 */
+#s-editor{padding-inline:0;overflow:hidden;overflow:clip;position:relative;background:var(--page)}
+.ed-top{padding:6px 12px 0;min-height:48px}
+.icon-btn svg{width:28px;height:28px;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+#ed-done svg{width:32px;height:32px}
+.ed-title{flex:1;min-width:0;margin:0;text-align:center;line-height:1.3}
+.ed-title b{display:block;font-size:20px;font-weight:500}
+#ed-memo{display:block;width:100%;box-sizing:border-box;margin:0;padding:4px 6px;border:0;border-bottom:var(--lw) dashed transparent;border-radius:0;background:transparent;font-family:var(--font-display);font-weight:500;font-size:21px;line-height:1.3;text-align:center;color:var(--ink);letter-spacing:.04em}
+#ed-memo::placeholder{color:var(--muted)}
+#ed-memo:focus{outline:none;border-bottom-color:var(--ink)}
+.tut{background:var(--page);border:var(--lw) solid var(--ink);border-radius:var(--r);padding:6px 12px 8px;margin:2px 24px 0;position:relative;z-index:4}
+.tut-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.tut-row .link{padding:0 2px;font-size:12px}
+.tut-btns{display:flex;align-items:center;gap:8px;min-height:30px}
+.tut .btn-primary{padding:5px 14px;font-size:13px}
+.tut-text{margin:0;font-weight:500;font-size:14px;line-height:1.5}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px 24px 0}
+#art{display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.ed-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* メモ用紙（キャンバスと見本は同じ見た目） */
+.memo{background:var(--paper);border:var(--lw) solid var(--ink);border-radius:var(--r);box-sizing:border-box;
+}
+.desk{flex:none;display:flex;gap:12px;padding:10px 0 0 24px;height:var(--pad);--pad:176px}
+.sample{position:relative;flex:none;width:var(--pad);height:var(--pad);touch-action:none;cursor:grab}
+.sample canvas{display:block;width:100%;height:100%;pointer-events:none}
+.desk-right{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.desk .acts{display:flex;justify-content:flex-end;gap:2px;padding-right:18px;margin-top:-8px}
+.desk .acts .icon-btn{width:40px;height:40px}
+.palette{position:relative;flex:1;margin-right:-22px;margin-top:-2px}
+.palette-bg{position:absolute;inset:0;width:100%;height:100%;fill:var(--pal);overflow:visible}
+.palette-img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+.colors{position:absolute;left:16px;top:26px;display:grid;grid-template-columns:repeat(5,24px);gap:8px}
+.ink-chip{width:24px;height:24px;border-radius:50%;border:0;padding:0;box-sizing:border-box;transition:transform .15s}
+.ink-chip[aria-pressed="true"]{transform:scale(1.35);position:relative;z-index:1}
+.ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:40;opacity:.85}
+/* いちばん下：タブ（選んでいるタブは棚とつながり、線がタブに沿って回り込む）と中身 */
+.tray{flex:none;margin-top:14px;display:flex;flex-direction:column}
+.tabs{display:flex;gap:8px;padding:0 20px;position:relative;z-index:1;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;min-width:76px;height:35px;padding:0 12px;box-sizing:border-box;border:var(--lw) solid var(--ink);border-bottom:0;border-radius:var(--r) var(--r) 0 0;background:var(--page);font-size:15px;position:relative}
+.tab[aria-selected="true"]{background:var(--pal) var(--wood) 0 0/400px 200px;font-weight:500}
+.tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1.5px;height:1.5px;background:var(--pal)}
+.shelf{background:var(--pal) var(--wood) 0 0/400px 200px;border-top:var(--lw) solid var(--ink);padding:8px 0 calc(14px + env(safe-area-inset-bottom,0px));flex:1}
+body.editing{background:linear-gradient(var(--page) 50%,var(--pal) 50%)}
+.items{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:0 12px;align-items:center;height:78px}
+.items::-webkit-scrollbar{display:none}
+.item{flex:none;width:64px;height:72px;border:0;background:transparent;display:grid;place-items:center;padding:0}
+.item svg{width:36px;height:36px;fill:var(--ink);transition:width .15s,height .15s}
+.item[aria-pressed="true"] svg{width:48px;height:48px}
+@media (max-height:760px){
+  .desk{--pad:140px}
+  .colors{left:10px;top:22px;grid-template-columns:repeat(5,20px);gap:6px}
+  .ink-chip{width:20px;height:20px}
+  .items{height:62px}
+  .item{width:54px;height:60px}
+  .item svg{width:30px;height:30px}
+  .item[aria-pressed="true"] svg{width:40px;height:40px}
+}
+.pulse{animation:pulse 1.3s ease-in-out infinite;position:relative;z-index:1}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(232,85,63,.6)}50%{box-shadow:0 0 0 8px rgba(232,85,63,0)}}
+@media (prefers-reduced-motion: reduce){.pulse{animation:none;outline:3px solid var(--accent);outline-offset:2px}}
+
+/* 詳細 */
+.detail-body{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:16px}
+#d-art{width:100%;aspect-ratio:1}
+.d-memo{margin:4px 0 0;font-weight:500;font-size:20px}
+.d-note{margin:0;font-size:15px;line-height:1.8;white-space:pre-wrap}
+.d-stats{margin:0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.status{margin:0;font-size:13px;color:var(--muted);min-height:1.4em}
+
+/* 下から出るシート */
+.backdrop{position:fixed;inset:0;background:rgba(43,38,34,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--page);width:100%;max-width:520px;max-height:92%;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));box-sizing:border-box;display:flex;flex-direction:column;gap:12px}
+.sheet h2{font-family:var(--font-display);font-weight:700;font-size:18px;margin:0}
+.sheet img{width:100%;border-radius:8px}
+.sheet label{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.sheet label.check{flex-direction:row;align-items:center;gap:8px}
+.sheet input[type="range"]{width:100%;accent-color:var(--accent)}
+#ink-preview{width:100%;aspect-ratio:2;border-radius:8px}
+.sheet .row{display:flex;gap:8px}
+.sheet .row > *{flex:1}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ホーム（一覧） -->
+  <section class="screen" id="s-home">
+    <header class="top">
+      <h1>ずにっき</h1>
+      <button type="button" class="link" id="open-tutorial">使い方</button>
+    </header>
+    <div class="home-body">
+      <div class="draft-card" id="draft-card" hidden>
+        <p>書きかけの絵日記があります</p>
+        <button type="button" class="btn" id="resume">続きを描く</button>
+      </div>
+      <div class="entries" id="entries"></div>
+      <div class="empty" id="empty" hidden>
+        <canvas id="empty-art" width="360" height="360" aria-hidden="true"></canvas>
+        <p class="empty-title">今日は何食べた？</p>
+      </div>
+    </div>
+    <div class="bottom-bar">
+      <button type="button" class="btn-primary wide" id="new-entry">＋ 絵日記をつける</button>
+    </div>
+  </section>
+
+  <!-- 思い出す -->
+  <section class="screen" id="s-recall" hidden>
+    <header class="top">
+      <button type="button" class="icon-btn" data-go="home" aria-label="ホームに戻る"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 13 14 4.5 24 13M7 11v12.5h5.5v-7h3v7H21V11"/></svg></button>
+      <h2>思い出す</h2>
+      <span style="width:40px"></span>
+    </header>
+    <div class="recall-body">
+      <label class="field" for="r-date"><span>日付</span><input type="date" id="r-date"></label>
+      <label class="field" for="r-memo"><span class="q">今日のごはん</span><input type="text" id="r-memo" maxlength="30" placeholder="例：オクラの味噌汁"></label>
+      <label class="field" for="r-note"><span>ひとこと</span><textarea id="r-note" maxlength="140" rows="4" placeholder="例：はじめて自分で作った。ちょっとしょっぱかった..."></textarea></label>
+    </div>
+    <div class="bottom-bar">
+      <button type="button" class="btn-primary wide" id="start-draw">描きはじめる</button>
+    </div>
+  </section>
+
+  <!-- 描く -->
+  <section class="screen" id="s-editor" hidden>
+    <header class="top ed-top">
+      <button type="button" class="icon-btn" id="ed-back" aria-label="ホームに戻る"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 13 14 4.5 24 13M7 11v12.5h5.5v-7h3v7H21V11"/></svg></button>
+      <p class="ed-title" id="ed-title"></p>
+      <button type="button" class="icon-btn" id="ed-done" aria-label="完成"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#1E1E1E" stroke="none"/><path d="m9.8 16.6 4.3 4.3 8.2-9" stroke="#FEFAEF" stroke-width="2.4"/></svg></button>
+    </header>
+    <div class="tut" id="tut" hidden>
+      <div class="tut-row"><span>使い方　<span id="tut-count"></span></span><span class="tut-btns"><button type="button" class="link" id="tut-skip">スキップ</button><button type="button" class="btn-primary small" id="tut-next" hidden>つぎへ</button></span></div>
+      <p class="tut-text" id="tut-text"></p>
+    </div>
+    <div class="stage" id="stage"><canvas id="art" aria-label="絵を描く紙。見本をドラッグして押す、タップで選ぶ、ドラッグで動かす"></canvas></div>
+    <p class="ed-hint" id="ed-hint" aria-live="polite"></p>
+    <div class="desk" id="desk">
+      <div class="sample memo" id="pad" aria-label="いまのスタンプの見本。つまみで大きさ・伸ばす・回すを変え、紙までドラッグすると押せます"><canvas id="pad-c"></canvas></div>
+      <div class="desk-right">
+        <div class="acts">
+          <button type="button" class="icon-btn" data-act="undo" aria-label="戻す" title="戻す"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M10 6.5 5 11.5l5 5M5.5 11.5H17a6 6 0 0 1 0 12h-4"/></svg></button>
+          <button type="button" class="icon-btn" data-act="dup" aria-label="複製" title="複製"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="9" y="4.5" width="14.5" height="14.5" rx="3"/><path d="M19 19v2.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2H9"/></svg></button>
+        </div>
+        <div class="palette" id="palette">
+          <svg class="palette-bg" id="palette-bg" viewBox="0 0 200 208" preserveAspectRatio="none" aria-hidden="true"><defs><filter id="wood" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.22" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 -0.3 1.03  0 0 0 -0.3 0.94  0 0 0 -0.3 0.77  0 0 0 0 1"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs><path filter="url(#wood)" d="M40 30C66 8 110 2 150 4c22 1 38 4 50 8v186c-40 10-110 10-150-4C14 182 2 150 4 116 6 84 20 50 40 30z"/></svg>
+          <img class="palette-img" id="palette-img" alt="" hidden>
+          <div class="colors" id="colors" role="group" aria-label="色"></div>
+        </div>
+      </div>
+    </div>
+    <div class="tray">
+      <div class="tabs" id="tabs" role="tablist" aria-label="ジャンル"></div>
+      <div class="shelf"><div class="items" id="items"></div></div>
+    </div>
+  </section>
+
+  <!-- 詳細（描いた絵・日付・タイトル・ひとことだけ。ほかは ≡ の中） -->
+  <section class="screen" id="s-detail" hidden>
+    <header class="top">
+      <button type="button" class="icon-btn" data-go="home" aria-label="ホームに戻る"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 13 14 4.5 24 13M7 11v12.5h5.5v-7h3v7H21V11"/></svg></button>
+      <h2 id="d-date"></h2>
+      <button type="button" class="icon-btn" id="d-menu-open" aria-label="詳細"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 8h18M5 14h18M5 20h18"/></svg></button>
+    </header>
+    <div class="detail-body">
+      <canvas id="d-art"></canvas>
+      <p class="d-memo" id="d-memo"></p>
+      <p class="d-note" id="d-note"></p>
+    </div>
+  </section>
+</div>
+
+<!-- 画像の表示（共有できない端末用） -->
+<div class="backdrop" id="img-sheet" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="img-title">
+    <h2 id="img-title">画像を保存する</h2>
+    <img id="img-out" alt="絵日記の画像">
+    <p class="hint">画像を長押し（パソコンは右クリック）して保存できます。保存した画像をLINEなどで送ってください。</p>
+    <div class="row">
+      <a class="btn" id="img-dl" download style="text-align:center;text-decoration:none">ダウンロード</a>
+      <button type="button" class="btn-primary small" id="img-close">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 詳細メニュー（≡） -->
+<div class="backdrop" id="d-menu" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="dm-title">
+    <h2 id="dm-title">詳細</h2>
+    <p class="d-stats" id="d-stats"></p>
+    <button type="button" class="btn-primary" id="d-share">保存</button>
+    <div class="row">
+      <button type="button" class="btn" id="d-edit">編集</button>
+      <button type="button" class="btn danger" id="d-del">削除</button>
+    </div>
+    <p class="status" id="d-status" aria-live="polite"></p>
+    <button type="button" class="link" id="d-menu-close">閉じる</button>
+  </div>
+</div>
+
+<!-- 質感の調整（制作者用：ホームの「ずにっき」を長押しで開く） -->
+<div class="backdrop" id="ink-sheet" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="ink-title">
+    <h2 id="ink-title">質感の調整（制作者用）</h2>
+    <canvas id="ink-preview"></canvas>
+    <label for="k-alpha">インクの濃さ<input type="range" id="k-alpha" min="0.4" max="1" step="0.02"></label>
+    <label for="k-grain">かすれ<input type="range" id="k-grain" min="0" max="1" step="0.05"></label>
+    <label for="k-bleed">にじみ<input type="range" id="k-bleed" min="0" max="20" step="1"></label>
+    <label for="k-file">スキャンした質感を読み込む<input type="file" id="k-file" accept="image/*"></label>
+    <p class="hint">インクを押した紙をスキャン（撮影）した画像を選ぶと、その画像のかすれ方を使います。読み込んだ画像は保存されないので、再読み込みすると元に戻ります。</p>
+    <label class="check" for="k-handles"><input type="checkbox" id="k-handles">図形のまわりに「つまみ」を出す（比較用）</label>
+    <div class="row">
+      <button type="button" class="btn" id="k-reset">初期値に戻す</button>
+      <button type="button" class="btn-primary small" id="k-close">閉じる</button>
+    </div>
+    <button type="button" class="btn danger" id="k-wipe">絵日記をすべて消して最初から（発表用）</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   1. 設定（見た目はここを書き換えて調整する）
+   ============================================================ */
+// スタンプ：w と h は「中」で押したときの大きさ（紙の1辺を1000とした単位）
+//   図形は type で形を決める。パーツは d に輪郭を書く（0〜100の正方形の中の座標）
+//   イラレで作った図形は、SVGを書き出して中の d="…" をここに貼れば差し替えられる
+const SHAPES = [
+  { type: 'circle',   name: '丸',   group: '図形', w: 240, h: 240, icon: '<circle cx="12" cy="12" r="8"/>' },
+  { type: 'half',     name: '半円', group: '図形', w: 280, h: 140, icon: '<path d="M3.5 16a8.5 8.5 0 0 1 17 0z"/>' },
+  { type: 'triangle', name: '三角', group: '図形', w: 260, h: 230, icon: '<path d="M12 5.2l7.4 13.4H4.6z" stroke="#2D2D2D" stroke-width="2" stroke-linejoin="round"/>' },
+  { type: 'square',   name: '四角', group: '図形', w: 230, h: 230, icon: '<rect x="5" y="5" width="14" height="14" rx="1.8"/>' },
+  { type: 'line',     name: '線',   group: '図形', w: 400, h: 26,  icon: '<rect x="3" y="10.5" width="18" height="3" rx="1.5"/>' },
+  // ここから下は仮のパーツ（あとで自分の作ったものに差し替える）
+  // 器・道具
+  { type: 'plate', name: '皿', group: '器', w: 340, h: 120,
+    d: 'M2 50a48 48 0 1 0 96 0a48 48 0 1 0-96 0Z M10 50a40 38 0 1 0 80 0a40 38 0 1 0-80 0Z M14 50a36 33 0 1 0 72 0a36 33 0 1 0-72 0Z' },
+  { type: 'bowl', name: '茶碗', group: '器', w: 240, h: 170,
+    d: 'M2 22h96c0 30-20 56-48 56S2 52 2 22Z M36 78h28l-3 14H39Z' },
+  { type: 'pot', name: '鍋', group: '器', w: 300, h: 220,
+    d: 'M6 28h88v6H6Z M10 34h80v40a16 16 0 0 1-16 16H26A16 16 0 0 1 10 74Z M0 40h10v10H0Z M90 40h10v10H90Z' },
+  { type: 'cup', name: 'コップ', group: '器', w: 140, h: 190,
+    d: 'M16 6h68l-9 88H25Z' },
+  { type: 'mug', name: 'マグ', group: '器', w: 200, h: 180,
+    d: 'M14 14h58v66a12 12 0 0 1-12 12H26a12 12 0 0 1-12-12Z M72 30h8a14 14 0 0 1 0 28h-8v-8h8a6 6 0 0 0 0-12h-8Z' },
+  { type: 'chopsticks', name: '箸', group: '器', w: 330, h: 70,
+    d: 'M2 30L98 38V42L2 42Z M2 56L98 50V54L2 68Z' },
+  { type: 'spoon', name: 'スプーン', group: '器', w: 280, h: 90,
+    d: 'M8 50a22 16 0 1 0 44 0a22 16 0 1 0-44 0Z M52 47h44a3 3 0 0 1 0 6H52Z' },
+  // 主食
+  { type: 'rice', name: 'ごはん', group: '主食', w: 260, h: 200,
+    d: 'M26.9 28.8a8.5 5 13.8 1 0 16.5 4.1a8.5 5 13.8 1 0 -16.5 -4.1Z M42.2 23.6a8.5 5 -6.1 1 0 16.9 -1.8a8.5 5 -6.1 1 0 -16.9 1.8Z M36.7 84.3a8.5 5 -34.5 1 0 14 -9.6a8.5 5 -34.5 1 0 -14 9.6Z M20.3 59.6a8.5 5 41 1 0 12.8 11.2a8.5 5 41 1 0 -12.8 -11.2Z M50.3 42.7a8.5 5 43.7 1 0 12.3 11.7a8.5 5 43.7 1 0 -12.3 -11.7Z M3.9 84.6a8.5 5 -19.3 1 0 16 -5.6a8.5 5 -19.3 1 0 -16 5.6Z M66.9 73.7a8.5 5 -23.5 1 0 15.6 -6.8a8.5 5 -23.5 1 0 -15.6 6.8Z M25.2 95.4a8.5 5 -35 1 0 13.9 -9.8a8.5 5 -35 1 0 -13.9 9.8Z M70.1 88.4a8.5 5 -2.4 1 0 17 -0.7a8.5 5 -2.4 1 0 -17 0.7Z M83.4 82.1a8.5 5 -19.7 1 0 16 -5.7a8.5 5 -19.7 1 0 -16 5.7Z M23.1 51.8a8.5 5 -12.9 1 0 16.6 -3.8a8.5 5 -12.9 1 0 -16.6 3.8Z M40.8 65.6a8.5 5 -21.7 1 0 15.8 -6.3a8.5 5 -21.7 1 0 -15.8 6.3Z M53.2 80.4a8.5 5 31.2 1 0 14.5 8.8a8.5 5 31.2 1 0 -14.5 -8.8Z M66.8 40a8.5 5 27.6 1 0 15.1 7.9a8.5 5 27.6 1 0 -15.1 -7.9Z M60 22.7a8.5 5 33.9 1 0 14.1 9.5a8.5 5 33.9 1 0 -14.1 -9.5Z M73.8 59.5a8.5 5 -16.2 1 0 16.3 -4.7a8.5 5 -16.2 1 0 -16.3 4.7Z' },
+  { type: 'noodle', name: '麺', group: '主食', w: 300, h: 160,
+    d: 'M2 19.3 L6 21.7 L10 23.4 L14 24 L18 23.5 L22 21.9 L26 19.5 L30 16.9 L34 14.4 L38 12.7 L42 12 L46 12.5 L50 14 L54 16.3 L58 19 L62 21.4 L66 23.2 L70 24 L74 23.6 L78 22.1 L82 19.9 L86 17.2 L90 14.7 L94 12.9 L98 12 L98 20 L94 20.9 L90 22.7 L86 25.2 L82 27.9 L78 30.1 L74 31.6 L70 32 L66 31.2 L62 29.4 L58 27 L54 24.3 L50 22 L46 20.5 L42 20 L38 20.7 L34 22.4 L30 24.9 L26 27.5 L22 29.9 L18 31.5 L14 32 L10 31.4 L6 29.7 L2 27.3Z M2 44.6 L6 45 L10 44.1 L14 42.3 L18 39.8 L22 37.2 L26 34.9 L30 33.4 L34 33 L38 33.8 L42 35.5 L46 38 L50 40.6 L54 42.9 L58 44.5 L62 45 L66 44.3 L70 42.6 L74 40.2 L78 37.6 L82 35.2 L86 33.6 L90 33 L94 33.6 L98 35.2 L98 43.2 L94 41.6 L90 41 L86 41.6 L82 43.2 L78 45.6 L74 48.2 L70 50.6 L66 52.3 L62 53 L58 52.5 L54 50.9 L50 48.6 L46 46 L42 43.5 L38 41.8 L34 41 L30 41.4 L26 42.9 L22 45.2 L18 47.8 L14 50.3 L10 52.1 L6 53 L2 52.6Z M2 64.8 L6 62.7 L10 60.2 L14 57.6 L18 55.5 L22 54.2 L26 54.1 L30 55.1 L34 57.1 L38 59.6 L42 62.2 L46 64.4 L50 65.7 L54 65.9 L58 65 L62 63.1 L66 60.5 L70 57.9 L74 55.7 L78 54.3 L82 54 L86 54.9 L90 56.8 L94 59.3 L98 61.9 L98 69.9 L94 67.3 L90 64.8 L86 62.9 L82 62 L78 62.3 L74 63.7 L70 65.9 L66 68.5 L62 71.1 L58 73 L54 73.9 L50 73.7 L46 72.4 L42 70.2 L38 67.6 L34 65.1 L30 63.1 L26 62.1 L22 62.2 L18 63.5 L14 65.6 L10 68.2 L6 70.7 L2 72.8Z M2 80.5 L6 78 L10 76.1 L14 75.1 L18 75.2 L22 76.5 L26 78.7 L30 81.3 L34 83.8 L38 85.8 L42 86.9 L46 86.8 L50 85.6 L54 83.5 L58 80.9 L62 78.3 L66 76.3 L70 75.1 L74 75.2 L78 76.3 L82 78.4 L86 80.9 L90 83.5 L94 85.6 L98 86.8 L98 94.8 L94 93.6 L90 91.5 L86 88.9 L82 86.4 L78 84.3 L74 83.2 L70 83.1 L66 84.3 L62 86.3 L58 88.9 L54 91.5 L50 93.6 L46 94.8 L42 94.9 L38 93.8 L34 91.8 L30 89.3 L26 86.7 L22 84.5 L18 83.2 L14 83.1 L10 84.1 L6 86 L2 88.5Z' },
+  { type: 'bread', name: 'パン', group: '主食', w: 210, h: 210,
+    d: 'M12 94V44C2 40 2 12 26 10c8-1 16 4 24 4s16-5 24-4c24 2 24 30 14 34v50Z' },
+  // おいしそうに見せる表現
+  { type: 'steam', name: '湯気', group: '表現', w: 160, h: 200,
+    d: 'M15.7 4 L13.4 8 L12 12 L11.5 16 L12.2 20 L13.8 24 L16.2 28 L19 32 L21.7 36 L23.8 40 L25.2 44 L25.5 48 L24.7 52 L22.9 56 L20.4 60 L17.6 64 L15 68 L12.9 72 L11.7 76 L11.6 80 L12.6 84 L14.5 88 L17 92 L19.8 96 L26.8 96 L24 92 L21.5 88 L19.6 84 L18.6 80 L18.7 76 L19.9 72 L22 68 L24.6 64 L27.4 60 L29.9 56 L31.7 52 L32.5 48 L32.2 44 L30.8 40 L28.7 36 L26 32 L23.2 28 L20.8 24 L19.2 20 L18.5 16 L19 12 L20.4 8 L22.7 4Z M47.4 4 L50.1 8 L52.1 12 L53.3 16 L53.4 20 L52.4 24 L50.5 28 L47.9 32 L45.2 36 L42.6 40 L40.6 44 L39.6 48 L39.7 52 L40.8 56 L42.8 60 L45.5 64 L48.2 68 L50.7 72 L52.6 76 L53.5 80 L53.2 84 L51.9 88 L49.8 92 L47.1 96 L54.1 96 L56.8 92 L58.9 88 L60.2 84 L60.5 80 L59.6 76 L57.7 72 L55.2 68 L52.5 64 L49.8 60 L47.8 56 L46.7 52 L46.6 48 L47.6 44 L49.6 40 L52.2 36 L54.9 32 L57.5 28 L59.4 24 L60.4 20 L60.3 16 L59.1 12 L57.1 8 L54.4 4Z M75.5 4 L72.7 8 L70.2 12 L68.4 16 L67.5 20 L67.8 24 L69.1 28 L71.3 32 L73.9 36 L76.7 40 L79.1 44 L80.8 48 L81.5 52 L81.1 56 L79.6 60 L77.4 64 L74.7 68 L71.9 72 L69.6 76 L68 80 L67.5 84 L68.1 88 L69.7 92 L72 96 L79 96 L76.7 92 L75.1 88 L74.5 84 L75 80 L76.6 76 L78.9 72 L81.7 68 L84.4 64 L86.6 60 L88.1 56 L88.5 52 L87.8 48 L86.1 44 L83.7 40 L80.9 36 L78.3 32 L76.1 28 L74.8 24 L74.5 20 L75.4 16 L77.2 12 L79.7 8 L82.5 4Z' },
+  { type: 'sprinkle', name: 'てんてん', group: '表現', w: 200, h: 200,
+    d: 'M22.4 69.5a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0Z M36 66.2a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0Z M61 26.3a4.1 4.1 0 1 0 8.3 0a4.1 4.1 0 1 0 -8.3 0Z M80.3 44.5a4.1 4.1 0 1 0 8.2 0a4.1 4.1 0 1 0 -8.2 0Z M25.7 49.1a2.8 2.8 0 1 0 5.7 0a2.8 2.8 0 1 0 -5.7 0Z M55.7 42.3a3.7 3.7 0 1 0 7.5 0a3.7 3.7 0 1 0 -7.5 0Z M6.1 80.6a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z M29.6 86.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z M77.6 77.3a3.9 3.9 0 1 0 7.8 0a3.9 3.9 0 1 0 -7.8 0Z M82.2 27.4a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0Z M21.5 19.7a3.7 3.7 0 1 0 7.4 0a3.7 3.7 0 1 0 -7.4 0Z M40.4 20.8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z M52.4 73.3a2.6 2.6 0 1 0 5.3 0a2.6 2.6 0 1 0 -5.3 0Z M40.7 44.7a2.8 2.8 0 1 0 5.5 0a2.8 2.8 0 1 0 -5.5 0Z M85.4 12.7a2.8 2.8 0 1 0 5.7 0a2.8 2.8 0 1 0 -5.7 0Z M63.1 55.7a3.1 3.1 0 1 0 6.1 0a3.1 3.1 0 1 0 -6.1 0Z' },
+  { type: 'sparkle', name: 'きらきら', group: '表現', w: 180, h: 180,
+    d: 'M30 10Q34 36 56 40Q34 44 30 70Q26 44 4 40Q26 36 30 10Z M74 50Q76 64 88 66Q76 68 74 82Q72 68 60 66Q72 64 74 50Z' },
+  { type: 'heart', name: 'ハート', group: '表現', w: 160, h: 150,
+    d: 'M50 90C20 68 4 52 4 32A22 22 0 0 1 50 22A22 22 0 0 1 96 32C96 52 80 68 50 90Z' },
+  // 人・顔・吹き出し
+  { type: 'person', name: '人', group: '人', w: 190, h: 260,
+    d: 'M38 18a12 12 0 1 0 24 0a12 12 0 1 0-24 0Z M34 34h32a8 8 0 0 1 8 8v28H26V42a8 8 0 0 1 8-8Z M34 70h13v28H34Z M53 70h13v28H53Z' },
+  { type: 'face-smile', name: 'にっこり', group: '人', w: 120, h: 120,
+    d: 'M27 44a9 9 0 0 1 18 0h-5a4 4 0 0 0-8 0Z M55 44a9 9 0 0 1 18 0h-5a4 4 0 0 0-8 0Z M34 58h32a16 16 0 0 1-32 0Z' },
+  { type: 'face-plain', name: 'ふつう', group: '人', w: 120, h: 120,
+    d: 'M29 42a6 6 0 1 0 12 0a6 6 0 1 0-12 0Z M59 42a6 6 0 1 0 12 0a6 6 0 1 0-12 0Z M39 63h22a3 3 0 0 1 0 6H39a3 3 0 0 1 0-6Z' },
+  { type: 'face-yum', name: 'おいしい', group: '人', w: 120, h: 120,
+    d: 'M27 44a9 9 0 0 1 18 0h-5a4 4 0 0 0-8 0Z M55 44a9 9 0 0 1 18 0h-5a4 4 0 0 0-8 0Z M34 58h32a16 16 0 0 1-32 0Z M44 64h12v8a6 6 0 0 1-12 0Z' },
+  { type: 'face-wow', name: 'おどろき', group: '人', w: 120, h: 120,
+    d: 'M28 42a7 7 0 1 0 14 0a7 7 0 1 0-14 0Z M58 42a7 7 0 1 0 14 0a7 7 0 1 0-14 0Z M40 68a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z M45 68a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z' },
+  { type: 'bubble', name: '吹き出し', group: '人', w: 300, h: 240,
+    d: 'M22 8h56a16 16 0 0 1 16 16v30a16 16 0 0 1-16 16H22A16 16 0 0 1 6 54V24A16 16 0 0 1 22 8Z M28 70L20 94L48 70Z' },
+];
+// インクの色：選べるのは色相（虹のどの色か）と明るさ。鮮やかさ（%）は固定
+const INK_SAT = 60;
+// 墨と白は別のボタン。白だけは「上に乗る不透明なインク」（重ねると暗くなる普通のインクでは、白は紙の上で見えないため）
+const BLACK = '#2D2D2D', WHITE = '#FBFBFB';
+// 模様（図形の中を彫って抜く）
+const PATTERNS = [
+  { type: 'none',   name: 'なし', icon: '<circle cx="12" cy="12" r="7.5" fill="none" stroke="#2D2D2D" stroke-width="2"/><path d="M6.7 17.3 17.3 6.7" stroke="#2D2D2D" stroke-width="2"/>' },
+  { type: 'stripe', name: 'しま', icon: '<rect x="4" y="4" width="16" height="16" rx="2" fill="#2D2D2D"/><path d="M4 12L12 4M4 20L20 4M12 20L20 12" stroke="#E2C9A0" stroke-width="2.2"/>' },
+  { type: 'dots',   name: '水玉', icon: '<rect x="4" y="4" width="16" height="16" rx="2" fill="#2D2D2D"/><g fill="#E2C9A0"><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="15.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8.5" cy="15.5" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></g>' },
+  { type: 'grid',   name: '格子', icon: '<rect x="4" y="4" width="16" height="16" rx="2" fill="#2D2D2D"/><path d="M9.3 4V20M14.7 4V20M4 9.3H20M4 14.7H20" stroke="#E2C9A0" stroke-width="1.3"/>' },
+  { type: 'wave',   name: '波',   icon: '<rect x="4" y="4" width="16" height="16" rx="2" fill="#2D2D2D"/><path d="M4 9q2-2 4 0t4 0 4 0 4 0M4 15q2-2 4 0t4 0 4 0 4 0" fill="none" stroke="#E2C9A0" stroke-width="1.6"/>' },
+];
+// 図形の角の丸み（短いほうの辺に対する割合）。三角・四角など、角のあるプリミティブ図形すべてに使う
+const CORNER = 0.08;
+// 下の棚のジャンル：見出しと、その中に並べるもの（SHAPES の type か、'pattern' なら模様）
+//   ジャンルや図形を増やすときは、SHAPES に足してから、ここの items に type を書き足す
+const CATEGORIES = [
+  { id: 'shape',   name: 'かたち', items: ['circle', 'half', 'triangle', 'square', 'line', 'sprinkle', 'sparkle', 'heart'] },
+  { id: 'thing',   name: 'もの',   items: ['plate', 'bowl', 'pot', 'cup', 'mug', 'chopsticks', 'spoon', 'rice', 'noodle', 'bread', 'steam', 'person', 'face-smile', 'face-plain', 'face-yum', 'face-wow', 'bubble'] },
+  { id: 'pattern', name: 'もよう', pattern: true },
+];
+// パレットの15色（light:true は白っぽい色で、丸のまわりに線を引く。white は上に重ねて塗る白）
+const COLORS = [
+  { id: 'white',  name: '白',     hex: '#FBFBFB', light: true },
+  { id: 'gray',   name: 'グレー', hex: '#A39C92' },
+  { id: 'black',  name: '墨',     hex: '#2D2D2D' },
+  { id: 'brown',  name: '茶',     hex: '#9A6640' },
+  { id: 'ochre',  name: '黄土',   hex: '#E8A94A' },
+  { id: 'red',    name: '赤',     hex: '#D9503F' },
+  { id: 'orange', name: '橙',     hex: '#EE8A3C' },
+  { id: 'yellow', name: '黄',     hex: '#F2C94C' },
+  { id: 'pink',   name: '桃',     hex: '#EE9AB0' },
+  { id: 'purple', name: '紫',     hex: '#7D5BA6' },
+  { id: 'lime',   name: '黄緑',   hex: '#9CC36B' },
+  { id: 'green',  name: '緑',     hex: '#4E9A5B' },
+  { id: 'teal',   name: '青緑',   hex: '#3E9C9A' },
+  { id: 'sky',    name: '水色',   hex: '#6FB1D9' },
+  { id: 'blue',   name: '青',     hex: '#3A6CB5' },
+];
+// パレットの背景を自分の絵にするとき：画像（透明PNGかSVG）をこのファイルと同じフォルダに置いて名前を書く（例：'palette.png'）
+const PALETTE_IMAGE_URL = '';
+// 木目の柄を自分の絵にするとき：つなぎ目のない柄の画像（PNG）を同じフォルダに置いて名前を書く（例：'wood.png'）
+//   WOOD_TILE は画面に出すときの1枚の大きさ（横・縦、px）。画像はこの2倍の大きさで作るときれい
+const WOOD_IMAGE_URL = '';
+const WOOD_TILE = [400, 200];
+// 押したときの手押しらしい傾き（ラジアン。0で傾かない）
+const STAMP_TILT = 0.05;
+// インクの質感の初期値：alpha=濃さ、grain=かすれ、bleed=にじみ
+const DEFAULT_INK = { alpha: 0.9, grain: 0.62, bleed: 3 };
+// スキャンした質感の画像を、このファイルと同じフォルダに置いて名前を書くと、最初から使われる（例：'ink-scan.png'）
+const SCAN_TEXTURE_URL = '';
+const PAPER = '#F5EDD8';   // 紙の色
+const PAGE = '#FEFAEF';    // 紙のまわり（画像で保存するときの地の色）
+const ART = 1000;          // 紙の1辺（内部の単位）
+
+// チュートリアル（仮）：あとで作り直す。until は「何をしたら次に進むか」、next:true は「つぎへ」で進む
+const TUTORIAL = [
+  { text: '図形をスタンプのように押して、食べたものの思い出を絵にする日記です。まずは、おにぎりを作ってみましょう。', next: true },
+  { text: '白を選んで △ を選び、左下の見本を紙までドラッグして押そう。', focus: '[data-ink="white"]', until: e => e.type === 'add' && e.shape === 'triangle' },
+  { text: '墨を選んで □ を選び、見本を三角の下のほうまでドラッグしよう。のりになります。', focus: '[data-ink="black"]', until: e => e.type === 'add' && e.shape === 'square' },
+  { text: '配置した図形をタップして選ぶと、左下の見本に出てきます。見本のつまみを操作して、形を整えよう。', focus: '#pad', until: e => e.type === 'transform' && e.mode !== 'move' },
+  { text: '図形をドラッグして、ちょうどいい位置に動かそう。', until: e => e.type === 'transform' && e.mode === 'move' },
+  { text: '図形を選んだまま「もよう」のタブで模様を選ぶと、図形に模様がつきます。やってみよう。', focus: '[data-cat="pattern"]', until: e => e.type === 'pattern' && e.pattern !== 'none' },
+  { text: 'まちがえたら、紙の右下の「戻す」（↶）。押して、模様をつける前に戻してみよう。', focus: '[data-act="undo"]', until: e => e.type === 'undo' },
+  { text: '図形を選んで「複製」（戻すの右）を押すと、同じ図形がもう1つできます。のりを複製してみよう。', focus: '[data-act="dup"]', until: e => e.type === 'dup' },
+  { text: 'いらない図形は、選んだときに出る右上の × で消せます。増やしたのりを消してみよう。', until: e => e.type === 'del' },
+  { text: 'できました！ 今日のごはんを、スタンプで描いてみましょう。', next: true, last: true },
+];
+
+/* ============================================================
+   2. 保存（このブラウザの中に保存する）
+   ============================================================ */
+const STORE_KEY = 'tsumiki-nikki-gohan-v1';
+let store = { entries: [], draft: null, tutorialDone: false, ink: null, handles: false };
+try { const d = JSON.parse(localStorage.getItem(STORE_KEY)); if (d && typeof d === 'object') store = Object.assign(store, d); } catch (e) {}
+function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} }
+const INK = Object.assign({}, DEFAULT_INK);   // 前に調整した値は使わない（質感は作者が決める）
+
+/* ============================================================
+   3. 小さな道具
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2, '0');
+const WEEK = '日月火水木金土';
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+function fmtDate(key) { const [y, m, d] = key.split('-').map(Number); return `${m}月${d}日（${WEEK[new Date(y, m - 1, d).getDay()]}）`; }
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const shapeDef = type => SHAPES.find(s => s.type === type) || SHAPES[3];
+let toastTimer = null;
+function toast(msg) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2400);
+}
+// 色の変換（ゆらぎを作るために、色相・鮮やかさ・明るさで計算する）
+function hexToHsl(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  let h = 0, s = 0;
+  if (max !== min) {
+    const d = max - min; s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60;
+  }
+  return [h, s * 100, l * 100];
+}
+function hslToHex(h, s, l) {
+  h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+// インクの色（見本と紙で同じ色。押すたびに変わることはない）
+function inkColor(ink, hue, light) {
+  const c = COLORS.find(c => c.id === ink);
+  if (c) return c.hex;
+  return hslToHex(hue ?? 8, INK_SAT, light ?? 56);   // 前の版（色相スライダー）で押したスタンプ用
+}
+const toolColor = () => inkColor(tool.ink);
+
+/* ============================================================
+   4. 質感：インクのかすれ模様と、紙の模様
+   ============================================================ */
+function makeGrain() {   // かすれ：大きなムラ＋細かい点（リソグラフのようなざらつき）
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 46; i++) {
+    const x = Math.random() * S, y = Math.random() * S, r = 8 + Math.random() * 36, a = 0.06 + Math.random() * 0.16;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {   // 端でつながるように上下左右にも描く
+      const grd = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      grd.addColorStop(0, `rgba(0,0,0,${a})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    }
+  }
+  const im = g.getImageData(0, 0, S, S), d = im.data;   // 1ピクセルずつの細かいノイズ
+  for (let i = 0; i < S * S; i++) {
+    const r = Math.random();
+    const n = r < 0.06 ? 0.75 + Math.random() * 0.25 : r < 0.30 ? Math.random() * 0.35 : 0;
+    d[i * 4 + 3] = Math.min(255, d[i * 4 + 3] + n * 255);
+  }
+  g.putImageData(im, 0, 0);
+  for (let i = 0; i < 260; i++) {   // 少し大きめの白い抜け
+    g.fillStyle = `rgba(0,0,0,${0.5 + Math.random() * 0.5})`;
+    g.beginPath(); g.arc(Math.random() * S, Math.random() * S, 0.6 + Math.random() * 1.3, 0, Math.PI * 2); g.fill();
+  }
+  return c;
+}
+// 輪郭のざらつき用：ランダムな点
+const edgeNoise = (() => {
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${0.4 + Math.random() * 0.6})`; const r = 0.5 + Math.random() * 1.6; g.beginPath(); g.arc(Math.random() * S, Math.random() * S, r, 0, Math.PI * 2); g.fill(); }
+  return c;
+})();
+// スキャン画像からかすれ模様を作る：明るい（インクが乗っていない）ところほど抜ける
+function grainFromImage(img) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const k = Math.max(S / img.width, S / img.height);
+  g.drawImage(img, (S - img.width * k) / 2, (S - img.height * k) / 2, img.width * k, img.height * k);
+  const im = g.getImageData(0, 0, S, S), d = im.data;
+  let lo = 1, hi = 0;
+  const lum = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) { const l = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255; lum[i] = l; lo = Math.min(lo, l); hi = Math.max(hi, l); }
+  const span = Math.max(0.05, hi - lo);
+  for (let i = 0; i < S * S; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0; d[i * 4 + 3] = Math.round(clamp((lum[i] - lo) / span, 0, 1) * 255); }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+let grainCanvas = makeGrain();
+const spriteCache = new Map();
+let inkVersion = 0;
+function inkChanged() { inkVersion++; spriteCache.clear(); }
+
+// 紙の形（紙の単位1000で）。左のふちは破いたようにギザギザで、リングの穴が並ぶ
+const RING = { count: 10, x: 45, r: 12 };   // リングの穴：数・左からの位置・半径
+const PAPER_R = 41;                          // 紙の角のR（画面の14pxくらい）
+const ringYs = () => { const top = 70, gap = (1000 - top * 2) / (RING.count - 1); return Array.from({ length: RING.count }, (_, i) => top + i * gap); };
+const PAPER_PATH = (() => {
+  const p = new Path2D();
+  p.roundRect(0, 0, 1000, 1000, PAPER_R);
+  for (const y of ringYs()) { p.moveTo(RING.x + RING.r, y); p.arc(RING.x, y, RING.r, 0, Math.PI * 2); }
+  return p;
+})();
+const paperCache = new Map();
+function getPaper(px) {
+  if (paperCache.has(px)) return paperCache.get(px);
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d'), k = px / 1000;
+  g.save(); g.scale(k, k); g.clip(PAPER_PATH, 'evenodd'); g.setTransform(1, 0, 0, 1, 0, 0);   // 紙の形の中だけに描く
+  g.fillStyle = PAPER; g.fillRect(0, 0, px, px);
+  for (let i = 0; i < 30; i++) {
+    const x = Math.random() * px, y = Math.random() * px, r = (60 + Math.random() * 160) * k;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, 'rgba(170,140,100,0.035)'); grd.addColorStop(1, 'rgba(170,140,100,0)');
+    g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const n = Math.round(px * px / 90);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = `rgba(90,70,45,${Math.random() * 0.10})`;
+    const s = (0.6 + Math.random() * 1.2) * Math.max(1, k); g.fillRect(Math.random() * px, Math.random() * px, s, s);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < Math.round(120 * k * k + 40); i++) {
+    const x = Math.random() * px, y = Math.random() * px, l = (6 + Math.random() * 18) * k, a = Math.random() * Math.PI;
+    g.strokeStyle = `rgba(120,95,60,${0.05 + Math.random() * 0.07})`; g.lineWidth = Math.max(0.6, 0.8 * k);
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + 3 * k, y + Math.sin(a) * l * 0.5 - 3 * k, x + Math.cos(a) * l, y + Math.sin(a) * l);
+    g.stroke();
+  }
+  g.restore();
+  // ふちの線とリングの穴の線（画面で1.5pxくらいの太さ）
+  const lw = px * 1.5 / 340;
+  g.save(); g.strokeStyle = '#2D2D2D'; g.lineWidth = lw;
+  g.beginPath(); g.roundRect(lw / 2, lw / 2, px - lw, px - lw, PAPER_R * k); g.stroke();
+  for (const y of ringYs()) { g.beginPath(); g.arc(RING.x * k, y * k, RING.r * k, 0, Math.PI * 2); g.stroke(); }
+  g.restore();
+  if (paperCache.size > 12) paperCache.delete(paperCache.keys().next().value);
+  paperCache.set(px, c);
+  return c;
+}
+
+/* ============================================================
+   5. スタンプを描く
+   ============================================================ */
+function roundRect(p, x, y, w, h, r) {
+  p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+  p.lineTo(x + w, y + h - r); p.arc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+  p.lineTo(x + r, y + h); p.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+  p.lineTo(x, y + r); p.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5); p.closePath();
+}
+// 角を丸めた多角形（角のあるプリミティブ図形を増やすときもこれを使う）
+function roundPoly(p, pts, r) {
+  const n = pts.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const st = mid(pts[n - 1], pts[0]); p.moveTo(st[0], st[1]);
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; p.arcTo(a[0], a[1], b[0], b[1], r); }
+  p.closePath();
+}
+// スタンプの輪郭（中心が0,0、幅w・高さh）
+function shapePath(type, w, h) {
+  const def = shapeDef(type), p = new Path2D();
+  if (def.d) {   // パーツ：0〜100の座標を、幅w・高さhに合わせて置く
+    const [vw, vh] = def.vb || [100, 100];   // vb：書き出したSVGの viewBox の幅と高さ（なければ100×100）
+    p.addPath(new Path2D(def.d), new DOMMatrix().translateSelf(-w / 2, -h / 2).scaleSelf(w / vw, h / vh));
+  } else if (type === 'circle') p.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+  else if (type === 'half') { p.moveTo(-w / 2, h / 2); p.ellipse(0, h / 2, w / 2, h, 0, Math.PI, Math.PI * 2); p.closePath(); }
+  else if (type === 'triangle') roundPoly(p, [[0, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], Math.min(w, h) * CORNER);
+  else if (type === 'line') roundRect(p, -w / 2, -h / 2, w, h, Math.min(w, h) / 2);
+  else roundRect(p, -w / 2, -h / 2, w, h, Math.min(w, h) * CORNER);
+  return p;
+}
+const fillRule = type => (shapeDef(type).d ? 'evenodd' : 'nonzero');
+// 模様を彫る（図形の中を線や点の形に抜く）
+function carve(g, s) {
+  if (!s.pattern || s.pattern === 'none') return;
+  const sp = clamp(Math.min(s.w, s.h) / 5, 16, 46), R = Math.hypot(s.w, s.h) / 2 + sp;
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineCap = 'round';
+  if (s.pattern === 'stripe') {
+    g.rotate(-Math.PI / 4); g.lineWidth = sp * 0.36;
+    for (let x = -R; x <= R; x += sp) { g.beginPath(); g.moveTo(x, -R); g.lineTo(x, R); g.stroke(); }
+  } else if (s.pattern === 'dots') {
+    let row = 0;
+    for (let y = -R; y <= R; y += sp * 0.9, row++) for (let x = -R + (row % 2) * sp / 2; x <= R; x += sp) { g.beginPath(); g.arc(x, y, sp * 0.2, 0, Math.PI * 2); g.fill(); }
+  } else if (s.pattern === 'grid') {
+    g.lineWidth = sp * 0.15;
+    for (let v = -R; v <= R; v += sp) { g.beginPath(); g.moveTo(v, -R); g.lineTo(v, R); g.moveTo(-R, v); g.lineTo(R, v); g.stroke(); }
+  } else if (s.pattern === 'wave') {
+    g.lineWidth = sp * 0.24;
+    for (let y = -R; y <= R; y += sp) {
+      g.beginPath();
+      for (let x = -R; x <= R; x += 4) { const yy = y + Math.sin(x / sp * Math.PI) * sp * 0.25; if (x === -R) g.moveTo(x, yy); else g.lineTo(x, yy); }
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+// スタンプ1つを「インクで押した版」として小さな画像にする（同じものは使い回す）
+function inkSprite(s, rs) {
+  const key = [s.type, Math.round(s.w), Math.round(s.h), s.color, s.opaque ? 1 : 0, s.pattern || 'none', s.seed, rs.toFixed(3), inkVersion].join('|');
+  const hit = spriteCache.get(key);
+  if (hit) return hit;
+  const pad = INK.bleed * 2 + 4;
+  const W = Math.max(1, Math.ceil((s.w + pad * 2) * rs)), H = Math.max(1, Math.ceil((s.h + pad * 2) * rs));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.setTransform(rs, 0, 0, rs, 0, 0);
+  g.translate(pad + s.w / 2, pad + s.h / 2);
+  const path = shapePath(s.type, s.w, s.h);
+  // にじみ：同じ色を少しぼかして輪郭の外に広げる（白も同じ）
+  const alpha = s.opaque ? 0.97 : INK.alpha;
+  g.shadowColor = hexA(s.color, 0.6);
+  g.shadowBlur = INK.bleed * rs;
+  g.fillStyle = hexA(s.color, alpha);
+  g.fill(path, fillRule(s.type));
+  g.shadowBlur = 0; g.shadowColor = 'transparent';
+  // 輪郭のにじみ：ふちに沿ってインクを少しはみ出させ…
+  g.lineJoin = 'round';
+  g.strokeStyle = hexA(s.color, alpha * 0.55); g.lineWidth = 5;
+  g.stroke(path);
+  carve(g, s);
+  // …ふちをランダムな点で削って、アナログの画材で押したようなざらついた輪郭にする
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  const ep = g.createPattern(edgeNoise, 'repeat');
+  ep.setTransform(new DOMMatrix().translateSelf(s.seed % 128, (s.seed * 3) % 128).scaleSelf(1 / rs, 1 / rs));
+  g.strokeStyle = ep; g.lineWidth = 7;
+  g.stroke(path);
+  g.restore();
+  // かすれ：模様の形に抜く（スタンプごとに模様の位置をずらす）
+  const gs = rs * 1.2;
+  g.setTransform(gs, 0, 0, gs, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  g.globalAlpha = INK.grain;
+  g.translate(-(s.seed % 256), -((s.seed * 7) % 256));
+  g.fillStyle = g.createPattern(grainCanvas, 'repeat');
+  g.fillRect(s.seed % 256, (s.seed * 7) % 256, W / gs, H / gs);
+  const sprite = { c, pad };
+  if (spriteCache.size > 500) spriteCache.delete(spriteCache.keys().next().value);
+  spriteCache.set(key, sprite);
+  return sprite;
+}
+function renderArt(ctx, shapes, px, sel) {
+  const rs = px / ART;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, px, px);
+  ctx.drawImage(getPaper(px), 0, 0);
+  ctx.setTransform(rs, 0, 0, rs, 0, 0);
+  ctx.save();
+  ctx.clip(PAPER_PATH, 'evenodd');   // 紙からはみ出したところや、リングの穴には押されない
+  for (const s of shapes) {
+    const sp = inkSprite(s, rs);
+    // 普通のインクは「乗算」：重なった部分が混ざって濃くなる。白インクだけは上に乗る
+    ctx.globalCompositeOperation = s.opaque ? 'source-over' : 'multiply';
+    ctx.save();
+    ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+    ctx.drawImage(sp.c, -s.w / 2 - sp.pad, -s.h / 2 - sp.pad, s.w + sp.pad * 2, s.h + sp.pad * 2);
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
+  if (sel) drawSelection(ctx, sel.s, sel.u);
+}
+
+/* ============================================================
+   6. 選択中の枠（つまみは比較用の設定で出せる）
+   ============================================================ */
+function handlePos(s, u, stem = 34) {
+  const m = 10 * u;
+  return {
+    scale:    { x: s.w / 2 + m, y: s.h / 2 + m },     // 右下：全体の大きさ
+    stretchW: { x: s.w / 2 + m, y: 0 },               // 右：横に伸ばす
+    stretchH: { x: 0, y: s.h / 2 + m },               // 下：縦に伸ばす
+    rotate:   { x: 0, y: -s.h / 2 - m - stem * u },   // 上：回す
+  };
+}
+const closePos = (s, u) => ({ x: s.w / 2 + 10 * u, y: -s.h / 2 - 10 * u });   // 右上の ×
+function drawClose(ctx, s, u) {
+  const c = closePos(s, u);
+  ctx.beginPath(); ctx.arc(c.x, c.y, 11 * u, 0, Math.PI * 2); ctx.fillStyle = '#2D2D2D'; ctx.fill();
+  ctx.strokeStyle = '#FFFDF8'; ctx.lineWidth = 2 * u; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(c.x - 4 * u, c.y - 4 * u); ctx.lineTo(c.x + 4 * u, c.y + 4 * u); ctx.moveTo(c.x + 4 * u, c.y - 4 * u); ctx.lineTo(c.x - 4 * u, c.y + 4 * u); ctx.stroke();
+}
+function drawHandles(ctx, s, u, stem = 34) {
+  const m = 10 * u, H = handlePos(s, u, stem), ink = '#2D2D2D', white = '#FFFDF8';
+  ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * u;
+  ctx.beginPath(); ctx.moveTo(0, -s.h / 2 - m); ctx.lineTo(H.rotate.x, H.rotate.y + 12 * u); ctx.stroke();
+  ctx.lineWidth = 2 * u;
+  ctx.beginPath(); ctx.arc(H.scale.x, H.scale.y, 10 * u, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
+  ctx.fillStyle = white;
+  const pill = (x, y, w, h) => { const p = new Path2D(); roundRect(p, x - w / 2, y - h / 2, w, h, Math.min(w, h) / 2); ctx.fill(p); ctx.stroke(p); };
+  pill(H.stretchW.x, H.stretchW.y, 11 * u, 30 * u);
+  pill(H.stretchH.x, H.stretchH.y, 30 * u, 11 * u);
+  ctx.beginPath(); ctx.arc(H.rotate.x, H.rotate.y, 12 * u, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(H.rotate.x, H.rotate.y, 5.5 * u, -Math.PI * 0.35, Math.PI * 1.25); ctx.lineWidth = 1.8 * u; ctx.stroke();
+}
+function drawSelection(ctx, s, u) {
+  const m = 10 * u, ink = '#2D2D2D', white = '#FFFDF8';
+  ctx.save();
+  ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+  ctx.strokeStyle = ink; ctx.lineWidth = 1.5 * u;
+  ctx.setLineDash([6 * u, 5 * u]);
+  ctx.strokeRect(-s.w / 2 - m, -s.h / 2 - m, s.w + m * 2, s.h + m * 2);
+  ctx.setLineDash([]);
+  if (store.handles) drawHandles(ctx, s, u);
+  drawClose(ctx, s, u);
+  ctx.restore();
+}
+
+/* ============================================================
+   7. いま描いている絵（doc）と、操作の記録
+   ============================================================ */
+let doc = null;   // { mode:'diary'|'tutorial', entryId, date, memo, shapes, history, selected, stats, sessionStart }
+const tool = { shape: 'half', ink: 'ochre', pattern: 'none', w: 280, h: 140, rot: 0, cat: 'shape' };   // ink：COLORS の id、cat：いま開いているジャンル   // 次に押すスタンプの設定
+let tut = null;   // チュートリアル中なら { i: 何番目の説明か }
+function newDoc(mode, base) {
+  return {
+    mode, entryId: base.entryId || null, date: base.date, memo: base.memo || '', note: base.note || '',
+    shapes: (base.shapes || []).map(s => ({ ...s })), history: [], selected: null,
+    stats: Object.assign({ seconds: 0, ops: 0, undos: 0, adds: 0 }, base.stats || {}), sessionStart: Date.now(),
+  };
+}
+const snapshot = () => JSON.stringify(doc.shapes);
+const byId = id => doc.shapes.find(s => s.id === id) || null;
+const selectedShape = () => (doc && doc.selected ? byId(doc.selected) : null);
+function commit(before) {
+  doc.history.push(before);
+  if (doc.history.length > 100) doc.history.shift();
+  doc.stats.ops++;
+  saveDraft();
+}
+function tick() {
+  if (!doc) return;
+  doc.stats.seconds += (Date.now() - doc.sessionStart) / 1000;
+  doc.sessionStart = Date.now();
+}
+function saveDraft() {
+  if (!doc || doc.mode !== 'diary') return;
+  store.draft = { entryId: doc.entryId, date: doc.date, memo: doc.memo, note: doc.note, shapes: doc.shapes, stats: doc.stats };
+  persist();
+}
+function emit(ev) { if (doc && doc.mode === 'tutorial') tutorialOn(ev); }
+
+// 見本をドラッグして離した場所にスタンプを押す
+function stampAt(p) {
+  const before = snapshot(), d = shapeDef(tool.shape);
+  const s = {   // 見本と同じ形・大きさ・向き・色で押す（手押しらしく、ほんの少しだけ傾く）
+    id: uid(), type: d.type, x: clamp(p.x, 0, ART), y: clamp(p.y, 0, ART), w: tool.w, h: tool.h,
+    rot: tool.rot + (d.d ? 0 : (Math.random() * 2 - 1) * STAMP_TILT),
+    color: toolColor(), ink: tool.ink, opaque: tool.ink === 'white', pattern: tool.pattern, seed: Math.floor(Math.random() * 4096),
+  };
+  doc.shapes.push(s); doc.stats.adds++;
+  commit(before); requestDraw(); emit({ type: 'add', shape: d.type });
+}
+// 選んでいるスタンプに設定を当てはめる（なければ次に押す設定だけ変わる）
+function applyToSelected(fn) {
+  const s = selectedShape(); if (!s) return false;
+  const before = snapshot(); fn(s); commit(before); requestDraw(); syncSel(); return true;
+}
+function act(name) {
+  const s = selectedShape();
+  if (name === 'undo') {
+    if (!doc.history.length) return;
+    doc.shapes = JSON.parse(doc.history.pop());
+    if (doc.selected && !byId(doc.selected)) doc.selected = null;
+    doc.stats.undos++; doc.stats.ops++; saveDraft(); requestDraw(); syncSel(); emit({ type: 'undo' }); return;
+  }
+  if (!s) return;
+  const before = snapshot();
+  if (name === 'dup') {
+    const c = { ...s, id: uid(), x: clamp(s.x + 40, 0, ART), y: clamp(s.y + 40, 0, ART), seed: Math.floor(Math.random() * 4096) };
+    doc.shapes.push(c); doc.selected = c.id; doc.stats.adds++;
+  } else if (name === 'del') { doc.shapes.splice(doc.shapes.indexOf(s), 1); doc.selected = null; }
+  commit(before); requestDraw(); syncSel(); emit({ type: name });
+}
+
+/* ============================================================
+   8. 描く画面：キャンバスの大きさと描画
+   ============================================================ */
+const artCanvas = $('art');
+let cssSize = 300;
+function fitCanvas() {
+  const st = $('stage');
+  if (!st.clientWidth || !st.clientHeight) return;
+  const size = Math.max(160, Math.floor(Math.min(st.clientWidth - 48, st.clientHeight - 6, 440)));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cssSize = size;
+  artCanvas.style.width = artCanvas.style.height = size + 'px';
+  artCanvas.width = artCanvas.height = Math.round(size * dpr);
+  requestDraw(); drawSample();
+}
+new ResizeObserver(fitCanvas).observe($('stage'));
+let raf = 0;
+function requestDraw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawEditor(); }); }
+function drawEditor() {
+  if (!doc || $('s-editor').hidden) return;
+  const s = selectedShape();
+  const ctx = artCanvas.getContext('2d');
+  renderArt(ctx, doc.shapes, artCanvas.width, s ? { s, u: ART / cssSize } : null);
+  if (padGesture && padGesture.changed && !s) {   // 見本のつまみを動かしている間、紙の上に実際の大きさをうすく出す
+    const rs = artCanvas.width / ART, u = ART / cssSize;
+    ctx.setTransform(rs, 0, 0, rs, 0, 0); ctx.translate(ART / 2, ART / 2); ctx.rotate(tool.rot);
+    ctx.fillStyle = hexA(toolColor(), 0.25); ctx.fill(shapePath(tool.shape, tool.w, tool.h), fillRule(tool.shape));
+    ctx.setLineDash([5 * u, 4 * u]); ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#2D2D2D'; ctx.stroke(shapePath(tool.shape, tool.w, tool.h));
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.setLineDash([]);
+  }
+  document.querySelector('[data-act="undo"]').disabled = !doc.history.length;
+  document.querySelector('[data-act="dup"]').disabled = !s;
+  $('ed-hint').textContent = s
+    ? '選択中：ドラッグで動かす ・ 左下の見本で形を変える ・ 右上の×で消す ・ 何もないところをタップで選択をやめる'
+    : (doc.shapes.length ? '見本を紙までドラッグして押す ・ タップで選ぶ ・ ドラッグで動かす' : 'スタンプと色を選んで、左下の見本を紙までドラッグしよう');
+}
+
+/* ============================================================
+   9. 描く画面：指（マウス）での操作
+   ============================================================ */
+const pointers = new Map();
+let gesture = null, pendingTap = null, longTimer = 0;
+const LONG_PRESS_MS = 450;   // 長押しと判定するまでの時間（ミリ秒）
+function toArt(e) {
+  const r = artCanvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * ART / r.width, y: (e.clientY - r.top) * ART / r.height };
+}
+function toLocal(s, p) {
+  const dx = p.x - s.x, dy = p.y - s.y, c = Math.cos(-s.rot), sn = Math.sin(-s.rot);
+  return { x: dx * c - dy * sn, y: dx * sn + dy * c };
+}
+const hitCtx = document.createElement('canvas').getContext('2d');
+function isInside(s, p, u) {
+  const l = toLocal(s, p);
+  if (shapeDef(s.type).d) return Math.abs(l.x) <= s.w / 2 && Math.abs(l.y) <= s.h / 2;   // パーツは四角い範囲で判定
+  if (hitCtx.isPointInPath(shapePath(s.type, s.w, s.h), l.x, l.y)) return true;
+  const tol = Math.min(s.w, s.h) < 70 ? 18 * u : 0;   // 細い・小さいものは少し外側でもつかめる
+  return tol > 0 && Math.abs(l.x) <= s.w / 2 + tol && Math.abs(l.y) <= s.h / 2 + tol;
+}
+function hitShape(p, u) {
+  for (let i = doc.shapes.length - 1; i >= 0; i--) if (isInside(doc.shapes[i], p, u)) return doc.shapes[i];
+  return null;
+}
+function hitHandle(s, p, u) {
+  const l = toLocal(s, p), H = handlePos(s, u);
+  let best = null, bd = 22 * u;
+  for (const k in H) { const d = Math.hypot(l.x - H[k].x, l.y - H[k].y); if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+const snapAngle = a => { const step = Math.PI / 4, n = Math.round(a / step); return Math.abs(a - n * step) < 0.07 ? n * step : a; };
+const MIN = 12;
+function startGesture(mode, s, p) {
+  gesture = { mode, id: s.id, before: snapshot(), changed: false, p0: p, x0: s.x, y0: s.y, w0: s.w, h0: s.h, rot0: s.rot, l0: toLocal(s, p), a0: Math.atan2(p.y - s.y, p.x - s.x) };
+}
+function startPinch() {
+  cancelTap();
+  const s = selectedShape(); if (!s) return;
+  const [a, b] = [...pointers.values()];
+  const before = gesture ? gesture.before : snapshot();
+  gesture = { mode: 'pinch', id: s.id, before, changed: gesture ? gesture.changed : false, x0: s.x, y0: s.y, w0: s.w, h0: s.h, rot0: s.rot,
+    d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, ang0: Math.atan2(b.y - a.y, b.x - a.x), m0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+}
+function moveGesture(p) {
+  const g = gesture, s = byId(g.id); if (!s) return;
+  const u = ART / cssSize, minH = s.type === 'line' ? 6 : MIN;
+  if (g.mode === 'move') {
+    const dx = p.x - g.p0.x, dy = p.y - g.p0.y;
+    if (!g.changed && Math.hypot(dx, dy) < 6 * u) return;
+    s.x = clamp(g.x0 + dx, 0, ART); s.y = clamp(g.y0 + dy, 0, ART);
+  } else if (g.mode === 'stretchW') {
+    const l = toLocal(s, p); s.w = clamp(g.w0 + 2 * (l.x - g.l0.x), MIN, 2400);
+  } else if (g.mode === 'stretchH') {
+    const l = toLocal(s, p); s.h = clamp(g.h0 + 2 * (l.y - g.l0.y), minH, 2400);
+  } else if (g.mode === 'scale') {
+    const l = toLocal(s, p), r = Math.max(0.05, Math.hypot(l.x, l.y) / (Math.hypot(g.l0.x, g.l0.y) || 1));
+    s.w = clamp(g.w0 * r, MIN, 2400); s.h = clamp(g.h0 * r, minH, 2400);
+  } else if (g.mode === 'rotate') {
+    s.rot = snapAngle(g.rot0 + Math.atan2(p.y - s.y, p.x - s.x) - g.a0);
+  } else if (g.mode === 'pinch') {
+    const [a, b] = [...pointers.values()]; if (!b) return;
+    const r = Math.hypot(b.x - a.x, b.y - a.y) / g.d0;
+    s.w = clamp(g.w0 * r, MIN, 2400); s.h = clamp(g.h0 * r, minH, 2400);
+    s.rot = snapAngle(g.rot0 + Math.atan2(b.y - a.y, b.x - a.x) - g.ang0);
+    s.x = clamp(g.x0 + (a.x + b.x) / 2 - g.m0.x, 0, ART); s.y = clamp(g.y0 + (a.y + b.y) / 2 - g.m0.y, 0, ART);
+  }
+  if (g.mode !== 'move' && g.mode !== 'rotate') limitSize(s, g.mode);
+  g.changed = true;
+  requestDraw();
+}
+function endGesture() {
+  const g = gesture; gesture = null;
+  if (g && g.changed) { commit(g.before); syncSel(); emit({ type: 'transform', mode: g.mode }); }
+}
+artCanvas.addEventListener('pointerdown', e => {
+  if (!doc) return;
+  e.preventDefault();
+  try { artCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+  const p = toArt(e); pointers.set(e.pointerId, p);
+  if (pointers.size === 2) { startPinch(); return; }
+  if (pointers.size > 2) return;
+  const u = ART / cssSize, sel = selectedShape();
+  cancelTap();
+  gesture = null;
+  if (sel) {   // 右上の × ：消す
+    const c = closePos(sel, u), l = toLocal(sel, p);
+    if (Math.hypot(l.x - c.x, l.y - c.y) < 22 * u) { pointers.delete(e.pointerId); act('del'); return; }
+  }
+  if (sel && isInside(sel, p, u)) { startGesture('move', sel, p); requestDraw(); return; }   // 選んでいるものの中は「動かす」
+  if (sel && store.handles) { const h = hitHandle(sel, p, u); if (h) { startGesture(h, sel, p); return; } }
+  // ここではまだ何もしない。指を離したら「選ぶ」、動かしたら「移動」
+  const hit = hitShape(p, u);
+  pendingTap = { p, cx: e.clientX, cy: e.clientY, had: !!sel, hit: hit ? hit.id : null };
+  if (hit) longTimer = setTimeout(() => {   // 長押し：そのスタンプを選ぶ
+    if (!pendingTap) return;
+    doc.selected = pendingTap.hit; pendingTap = null;
+    if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
+    syncSel(); requestDraw();
+  }, LONG_PRESS_MS);
+});
+artCanvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  const p = toArt(e);
+  pointers.set(e.pointerId, p);
+  if (pendingTap && Math.hypot(e.clientX - pendingTap.cx, e.clientY - pendingTap.cy) > 10) {
+    const t = pendingTap; cancelTap();
+    const s = t.hit && byId(t.hit);
+    if (s) { doc.selected = s.id; startGesture('move', s, t.p); syncSel(); }   // ドラッグ：そのスタンプを動かす
+  }
+  if (gesture) moveGesture(pointers.get(e.pointerId));
+});
+function cancelTap() { pendingTap = null; clearTimeout(longTimer); }
+function pointerEnd(e) {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (gesture && (pointers.size === 0 || gesture.mode === 'pinch')) endGesture();
+  if (pendingTap && pointers.size === 0) {
+    const t = pendingTap; cancelTap();
+    if (e.type !== 'pointerup') return;
+    // タップではスタンプを押さない（押すのは見本のドラッグだけ）
+    if (t.hit) doc.selected = t.hit;          // スタンプをタップ＝選ぶ
+    else if (t.had) doc.selected = null;      // 何もないところをタップ＝選ぶのをやめる
+    else return;
+    syncSel(); requestDraw();
+  }
+}
+artCanvas.addEventListener('pointerup', pointerEnd);
+artCanvas.addEventListener('pointercancel', pointerEnd);
+
+/* ============================================================
+   10. 描く画面：ボタン類
+   ============================================================ */
+function itemIcon(s) {
+  return s.d ? `<svg viewBox="0 0 ${(s.vb || [100, 100]).join(' ')}" aria-hidden="true"><path fill-rule="evenodd" d="${s.d}"/></svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true">${s.icon}</svg>`;
+}
+function renderTools() {   // タブ（ジャンル）と、開いているジャンルの中身を並べる
+  $('tabs').innerHTML = CATEGORIES.map(c =>
+    `<button type="button" class="tab" role="tab" data-cat="${c.id}" aria-selected="${c.id === tool.cat}">${c.name}</button>`).join('');
+  const cat = CATEGORIES.find(c => c.id === tool.cat) || CATEGORIES[0];
+  $('items').innerHTML = cat.pattern
+    ? PATTERNS.map(p => `<button type="button" class="item" data-pattern="${p.type}" aria-pressed="${p.type === tool.pattern}" aria-label="模様：${p.name}" title="${p.name}"><svg viewBox="0 0 24 24" aria-hidden="true">${p.icon}</svg></button>`).join('')
+    : cat.items.map(t => shapeDef(t)).filter(Boolean).map(s =>
+      `<button type="button" class="item" data-shape="${s.type}" aria-pressed="${s.type === tool.shape}" aria-label="${s.name}" title="${s.name}">${itemIcon(s)}</button>`).join('');
+  $('colors').innerHTML = COLORS.map(c =>
+    `<button type="button" class="ink-chip${c.light ? ' light' : ''}" data-ink="${c.id}" aria-pressed="${c.id === tool.ink}" aria-label="${c.name}" title="${c.name}" style="background:${c.hex}"></button>`).join('');
+  if (tut) renderTutFocus();
+}
+if (WOOD_IMAGE_URL) {   // 自分で描いた木目の柄に差し替える（棚・タブ・パレット）
+  const [tw, th] = WOOD_TILE;
+  document.documentElement.style.setProperty('--wood', `url("${WOOD_IMAGE_URL}")`);
+  const st = document.createElement('style');
+  st.textContent = `.shelf,.tab[aria-selected="true"]{background-size:${tw}px ${th}px!important}`;
+  document.head.append(st);
+  const svg = $('palette-bg'), NS = 'http://www.w3.org/2000/svg';
+  const pat = document.createElementNS(NS, 'pattern'); pat.id = 'wood-img';
+  pat.setAttribute('patternUnits', 'userSpaceOnUse'); pat.setAttribute('width', tw); pat.setAttribute('height', th);
+  const im = document.createElementNS(NS, 'image'); im.setAttribute('href', WOOD_IMAGE_URL);
+  im.setAttribute('width', tw); im.setAttribute('height', th); im.setAttribute('preserveAspectRatio', 'none');
+  pat.append(im); svg.querySelector('defs').append(pat);
+  const path = svg.querySelector('path'); path.removeAttribute('filter'); path.setAttribute('fill', 'url(#wood-img)');
+}
+if (PALETTE_IMAGE_URL) {   // 自分で描いたパレットの絵に差し替える
+  const img = $('palette-img'); img.src = PALETTE_IMAGE_URL; img.hidden = false;
+  $('palette-bg').style.display = 'none';
+}
+renderTools();
+function pick(key, value) {   // 道具を選んだときに、ボタンの見た目だけ更新する
+  tool[key] = value;
+  for (const b of document.querySelectorAll(`[data-${key}]`)) b.setAttribute('aria-pressed', String(b.dataset[key] === String(value)));
+}
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  tool.cat = b.dataset.cat; renderTools();
+  $('items').scrollLeft = 0;
+});
+$('items').addEventListener('click', e => {
+  if (!doc) return;
+  const b = e.target.closest('[data-shape], [data-pattern]'); if (!b) return;
+  if (b.dataset.pattern) {   // 模様：見本と、選んでいるスタンプに反映
+    pick('pattern', b.dataset.pattern); drawSample();
+    applyToSelected(s => { s.pattern = b.dataset.pattern; });
+    emit({ type: 'pattern', pattern: b.dataset.pattern });
+    return;
+  }
+  pick('shape', b.dataset.shape);
+  const d = shapeDef(tool.shape); tool.w = d.w; tool.h = d.h; tool.rot = 0;   // 形を変えたら、見本は標準の大きさ・向きに
+  drawSample();
+  if (doc.selected) { doc.selected = null; syncSel(); requestDraw(); }   // 新しいスタンプを選んだら、すぐ押せるように選択をやめる
+});
+// 色：パレットの15色
+function syncInk() {
+  for (const b of document.querySelectorAll('[data-ink]')) b.setAttribute('aria-pressed', String(b.dataset.ink === tool.ink));
+  drawSample();
+}
+let colorBefore = null;
+function recolorSelected() {
+  const s = selectedShape(); if (!s) return;
+  if (!colorBefore) colorBefore = snapshot();
+  s.ink = tool.ink; s.opaque = tool.ink === 'white'; s.color = toolColor();
+  requestDraw();
+}
+function commitColor() { if (colorBefore) { commit(colorBefore); colorBefore = null; emit({ type: 'color', ink: tool.ink }); } }
+$('colors').addEventListener('click', e => {
+  const b = e.target.closest('[data-ink]'); if (!b || !doc) return;
+  tool.ink = b.dataset.ink; syncInk(); recolorSelected(); commitColor();
+});
+document.querySelector('.desk .acts').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && doc && !b.disabled) act(b.dataset.act); });
+
+// 選んだスタンプの設定を、見本と道具に読み込む（見本で直すと、そのスタンプが変わる）
+function syncSel() {
+  const s = selectedShape();
+  if (s) {
+    Object.assign(tool, { shape: s.type, pattern: s.pattern || 'none', w: s.w, h: s.h, rot: s.rot });
+    if (s.ink && COLORS.some(c => c.id === s.ink)) tool.ink = s.ink;
+    if (tool.cat !== 'pattern') { const c = CATEGORIES.find(c => c.items && c.items.includes(s.type)); if (c) tool.cat = c.id; }   // そのスタンプのジャンルを開く
+    renderTools();
+  }
+  syncInk();
+}
+
+// 見本（パッド）：いまのスタンプを、紙と同じ縮尺で表示する。つまみで大きさ・伸ばす・回す、本体をドラッグで紙に押す
+const pad = $('pad'), padC = $('pad-c');
+let padGesture = null, ghost = null;
+const padSize = () => pad.clientWidth || 148;
+function padShape() {
+  return { id: 'pad', type: tool.shape, x: 0, y: 0, w: tool.w, h: tool.h, rot: tool.rot, color: toolColor(), opaque: tool.ink === 'white', pattern: tool.pattern, seed: 7 };
+}
+// 大きさの上限
+function maxReach() { return ART * 1.3; }   // 紙の対角くらいまで大きくできる（見本は自動で縮めて表示）
+function limitSize(o, mode) {   // o の w・h を上限の中に収める（mode：どこを動かしたか）
+  const m = maxReach(), d = Math.hypot(o.w, o.h);
+  if (d <= m) return;
+  if (mode === 'stretchW') o.w = Math.max(MIN, Math.sqrt(Math.max(0, m * m - o.h * o.h)));
+  else if (mode === 'stretchH') o.h = Math.max(6, Math.sqrt(Math.max(0, m * m - o.w * o.w)));
+  else { const r = m / d; o.w *= r; o.h *= r; }
+}
+let padZoom = 1;
+function padScale() {   // 見本の1単位が画面の何pxか（紙と同じ縮尺。前の版の大きすぎるスタンプだけ縮めて表示）
+  const base = cssSize / ART;
+  if (padGesture) return base * padZoom;
+  const reach = Math.hypot(tool.w, tool.h) / 2 * base, room = padSize() / 2 - 22;
+  padZoom = Math.min(1, room / Math.max(1, reach));
+  return base * padZoom;
+}
+function drawSample() {
+  const P = padSize(), dpr = Math.min(2, window.devicePixelRatio || 1), px = Math.round(P * dpr);
+  if (padC.width !== px) padC.width = padC.height = px;
+  const g = padC.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px);
+  const k = padScale(), s = padShape(), sp = inkSprite(s, k * dpr), u = 1 / k;
+  g.setTransform(k * dpr, 0, 0, k * dpr, px / 2, px / 2);
+  g.save(); g.rotate(s.rot);
+  g.globalCompositeOperation = s.opaque ? 'source-over' : 'multiply';
+  g.drawImage(sp.c, -s.w / 2 - sp.pad, -s.h / 2 - sp.pad, s.w + sp.pad * 2, s.h + sp.pad * 2);
+  g.globalCompositeOperation = 'source-over';
+  drawHandles(g, s, u, 16);
+  g.restore();
+  // メモ用紙のリングの穴（キャンバスと同じ見た目）
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.strokeStyle = '#2D2D2D'; g.lineWidth = 1.5;
+  const n = Math.max(3, Math.round((P - 30) / 27));
+  for (let i = 0; i < n; i++) { const y = 18 + i * (P - 36) / (n - 1); g.beginPath(); g.arc(14.5, y, 3.8, 0, Math.PI * 2); g.stroke(); }
+}
+function padLocal(e) {   // 見本の上の指の位置を、スタンプから見た座標に
+  const r = padC.getBoundingClientRect(), k = padScale();
+  const x = (e.clientX - r.left - r.width / 2) / k, y = (e.clientY - r.top - r.height / 2) / k;
+  const c = Math.cos(-tool.rot), sn = Math.sin(-tool.rot);
+  return { x: x * c - y * sn, y: x * sn + y * c, ax: x, ay: y };
+}
+pad.addEventListener('pointerdown', e => {
+  if (!doc) return;
+  e.preventDefault();
+  try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+  const k = padScale(), l = padLocal(e), H = handlePos(padShape(), 1 / k, 16);
+  let best = null, bd = 20 / k;
+  for (const key in H) { const d = Math.hypot(l.x - H[key].x, l.y - H[key].y); if (d < bd) { bd = d; best = key; } }
+  if (best) {   // つまみ：見本の形を変える（選んでいるスタンプがあれば、それも一緒に変わる）
+    const sel = selectedShape();
+    padGesture = { mode: best, l0: l, w0: tool.w, h0: tool.h, rot0: tool.rot, a0: Math.atan2(l.ay, l.ax), before: sel ? snapshot() : null, changed: false };
+    return;
+  }
+  // 本体：紙までドラッグして押す
+  const sz = Math.ceil(Math.hypot(tool.w, tool.h) * cssSize / ART + 24), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const c = document.createElement('canvas'); c.className = 'ghost';
+  c.width = c.height = Math.round(sz * dpr); c.style.width = c.style.height = sz + 'px';
+  const g = c.getContext('2d'), k2 = cssSize / ART * dpr, s = padShape(), sp = inkSprite(s, k2);
+  g.setTransform(k2, 0, 0, k2, c.width / 2, c.height / 2); g.rotate(s.rot);
+  g.drawImage(sp.c, -s.w / 2 - sp.pad, -s.h / 2 - sp.pad, s.w + sp.pad * 2, s.h + sp.pad * 2);
+  document.body.append(c);
+  ghost = { c, size: sz };
+  moveGhost(e);
+});
+function moveGhost(e) { if (ghost) ghost.c.style.transform = `translate(${e.clientX - ghost.size / 2}px, ${e.clientY - ghost.size / 2}px)`; }
+pad.addEventListener('pointermove', e => {
+  if (ghost) return moveGhost(e);
+  if (!padGesture) return;
+  const g = padGesture, l = padLocal(e), minH = tool.shape === 'line' ? 6 : MIN;
+  if (g.mode === 'stretchW') tool.w = clamp(g.w0 + 2 * (l.x - g.l0.x), MIN, 2400);
+  else if (g.mode === 'stretchH') tool.h = clamp(g.h0 + 2 * (l.y - g.l0.y), minH, 2400);
+  else if (g.mode === 'scale') {
+    const r = Math.max(0.05, Math.hypot(l.x, l.y) / (Math.hypot(g.l0.x, g.l0.y) || 1));
+    tool.w = clamp(g.w0 * r, MIN, 2400); tool.h = clamp(g.h0 * r, minH, 2400);
+  } else if (g.mode === 'rotate') tool.rot = snapAngle(g.rot0 + Math.atan2(l.ay, l.ax) - g.a0);
+  limitSize(tool, g.mode);
+  g.changed = true;
+  const s = selectedShape();
+  if (s) { s.w = tool.w; s.h = tool.h; s.rot = tool.rot; }
+  requestDraw();
+  drawSample();
+});
+function padEnd(e) {
+  if (ghost) {
+    ghost.c.remove(); ghost = null;
+    if (e.type !== 'pointerup') return;
+    const r = artCanvas.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      if (doc.selected) { doc.selected = null; }
+      stampAt(toArt(e));   // 紙の上で離したら押す
+      syncInk();
+    }
+    return;
+  }
+  const g = padGesture; padGesture = null;
+  if (!g) return;
+  if (g.changed) {
+    if (g.before) commit(g.before);
+    emit({ type: 'transform', mode: g.mode });
+  }
+  drawSample(); requestDraw();
+}
+pad.addEventListener('pointerup', padEnd);
+pad.addEventListener('pointercancel', padEnd);
+
+/* ============================================================
+   11. 画面の切り替え
+   ============================================================ */
+function show(name) {
+  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== 's-' + name;
+  if (name === 'home') renderHome();
+  if (name === 'editor') { fitCanvas(); syncSel(); requestDraw(); }
+  document.body.classList.toggle('editing', name === 'editor');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) show(b.dataset.go); });
+document.addEventListener('visibilitychange', () => {
+  if (!doc) return;
+  if (document.hidden) { tick(); saveDraft(); } else doc.sessionStart = Date.now();
+});
+
+/* ホーム */
+function renderHome() {
+  const list = $('entries');
+  list.innerHTML = '';
+  const entries = [...store.entries].sort((a, b) => b.date.localeCompare(a.date) || b.updated - a.updated);
+  $('empty').hidden = entries.length > 0;
+  $('draft-card').hidden = !store.draft;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (const en of entries) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'entry';
+    const c = document.createElement('canvas'); c.width = c.height = Math.round(170 * dpr);
+    renderArt(c.getContext('2d'), en.shapes, c.width, null);
+    c.setAttribute('aria-hidden', 'true');
+    const d = document.createElement('span'); d.className = 'e-date'; d.textContent = fmtDate(en.date);
+    const m = document.createElement('span'); m.className = 'e-memo'; m.textContent = en.memo || '　';
+    b.append(c, d, m); b.addEventListener('click', () => openDetail(en.id));
+    list.append(b);
+  }
+  if (!entries.length) {
+    const c = $('empty-art');
+    renderArt(c.getContext('2d'), [
+      { id: 'a', type: 'bowl', x: 500, y: 600, w: 600, h: 420, rot: 0, color: '#5FAFD9', pattern: 'stripe', seed: 11 },
+      { id: 'b', type: 'rice', x: 500, y: 400, w: 520, h: 300, rot: 0, color: '#FBFBFB', opaque: true, seed: 57 },
+      { id: 'c', type: 'steam', x: 500, y: 150, w: 260, h: 240, rot: 0, color: '#A0683C', seed: 3 },
+      { id: 'd', type: 'chopsticks', x: 520, y: 880, w: 700, h: 130, rot: -0.05, color: '#5E3B26', seed: 90 },
+    ], c.width, null);
+  }
+}
+$('new-entry').addEventListener('click', () => {
+  $('r-date').value = todayKey(); $('r-memo').value = ''; $('r-note').value = '';
+  show('recall');
+});
+$('resume').addEventListener('click', () => { if (store.draft) openEditor(newDoc('diary', store.draft)); });
+$('start-draw').addEventListener('click', () => {
+  const date = $('r-date').value || todayKey();
+  openEditor(newDoc('diary', { date, memo: $('r-memo').value.trim(), note: $('r-note').value.trim() }));
+  saveDraft();
+});
+
+function openEditor(d) {
+  doc = d; doc.sessionStart = Date.now();
+  const tutMode = doc.mode === 'tutorial';
+  $('ed-done').hidden = tutMode;
+  $('tut').hidden = !tutMode;
+  $('s-editor').classList.toggle('tut-mode', tutMode);
+  $('ed-title').innerHTML = tutMode ? '<b>使い方</b>' : `<input type="text" id="ed-memo" maxlength="60" placeholder="今日のごはん" aria-label="今日のごはん（${fmtDate(doc.date)}）">`;
+  if (!tutMode) {   // 今日のごはんの一言は、描きながら書き直せる
+    const m = $('ed-memo'); m.value = doc.memo || '';
+    m.addEventListener('input', () => { doc.memo = m.value; saveDraft(); });
+    m.addEventListener('keydown', ev => { if (ev.key === 'Enter') m.blur(); });
+  }
+  show('editor');
+}
+$('ed-back').addEventListener('click', () => {
+  if (!doc) return show('home');
+  if (doc.mode === 'tutorial') return finishTutorial();
+  tick(); saveDraft(); doc = null;
+  show('home');
+  toast('書きかけとして残しました');
+});
+$('ed-done').addEventListener('click', () => {
+  if (!doc.shapes.length) { toast('スタンプを1つ以上押してください'); return; }
+  tick();
+  const now = Date.now(), shapes = doc.shapes.map(s => ({ ...s }));
+  let en = doc.entryId && store.entries.find(x => x.id === doc.entryId);
+  if (en) Object.assign(en, { date: doc.date, memo: doc.memo, note: doc.note, shapes, stats: doc.stats, updated: now });
+  else { en = { id: uid(), date: doc.date, memo: doc.memo, note: doc.note, shapes, stats: doc.stats, created: now, updated: now }; store.entries.push(en); }
+  store.draft = null; persist();
+  doc = null;
+  openDetail(en.id);
+});
+
+/* 詳細 */
+let detailId = null, delArmed = null;
+function statsText(en) {
+  const st = en.stats || {}, sec = Math.round(st.seconds || 0);
+  return `スタンプ ${en.shapes.length}個 ・ 約${Math.floor(sec / 60)}分${pad2(sec % 60)}秒 ・ 操作 ${st.ops || 0}回（戻す ${st.undos || 0}回）`;
+}
+function openDetail(id) {
+  const en = store.entries.find(x => x.id === id); if (!en) return show('home');
+  detailId = id;
+  $('d-date').textContent = fmtDate(en.date);
+  $('d-memo').textContent = en.memo;
+  $('d-memo').hidden = !en.memo;
+  $('d-note').textContent = en.note || ''; $('d-note').hidden = !en.note;
+  $('d-stats').textContent = statsText(en);
+  $('d-status').textContent = ''; $('d-menu').hidden = true;
+  $('d-del').textContent = '削除'; delArmed = null;
+  show('detail');
+  const c = $('d-art'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = c.height = Math.round(Math.min(488, c.clientWidth || 340) * dpr);
+  renderArt(c.getContext('2d'), en.shapes, c.width, null);
+}
+function recordText(en) {
+  const st = en.stats || {}, sec = Math.round(st.seconds || 0);
+  const counts = SHAPES.map(d => [d.name, en.shapes.filter(s => s.type === d.type).length]).filter(x => x[1]).map(x => `${x[0]}${x[1]}`).join('・');
+  const pats = PATTERNS.filter(p => p.type !== 'none').map(p => [p.name, en.shapes.filter(s => s.pattern === p.type).length]).filter(x => x[1]).map(x => `${x[0]}${x[1]}`).join('・');
+  return `【ずにっき】${en.date}\n今日のごはん：${en.memo || '（なし）'}\nひとこと：${en.note || '（なし）'}\nスタンプ：${en.shapes.length}個（${counts || 'なし'}）\n模様：${pats || 'なし'}\n時間：約${Math.floor(sec / 60)}分${sec % 60}秒\n操作：${st.ops || 0}回（戻す${st.undos || 0}回）`;
+}
+$('d-menu-open').addEventListener('click', () => { $('d-status').textContent = ''; $('d-menu').hidden = false; });
+$('d-menu-close').addEventListener('click', () => { $('d-menu').hidden = true; });
+$('d-menu').addEventListener('click', e => { if (e.target === $('d-menu')) $('d-menu').hidden = true; });
+$('d-edit').addEventListener('click', () => {
+  const en = store.entries.find(x => x.id === detailId); if (!en) return;
+  $('d-menu').hidden = true;
+  openEditor(newDoc('diary', { entryId: en.id, date: en.date, memo: en.memo, note: en.note, shapes: en.shapes, stats: en.stats }));
+});
+$('d-del').addEventListener('click', () => {
+  const b = $('d-del');
+  if (!delArmed) { b.textContent = 'もう一度押すと削除'; delArmed = setTimeout(() => { b.textContent = '削除'; delArmed = null; }, 2500); return; }
+  clearTimeout(delArmed); delArmed = null;
+  store.entries = store.entries.filter(x => x.id !== detailId); persist();
+  $('d-menu').hidden = true; show('home'); toast('削除しました');
+});
+
+/* 画像で保存・送る */
+function wrapText(g, text, x, y, maxW, lh, maxLines) {   // 日本語を1文字ずつ測って折り返す
+  const lines = []; let line = '';
+  for (const ch of text) {
+    if (line && g.measureText(line + ch).width > maxW) { lines.push(line); line = ch; } else line += ch;
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    let l = lines[maxLines - 1];
+    while (l && g.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+    lines[maxLines - 1] = l + '…';
+  }
+  lines.forEach((l, i) => g.fillText(l, x, y + i * lh));
+}
+async function exportCanvas(en) {
+  try { await document.fonts.ready; } catch (e) {}
+  const A = 1080, F = 170 + (en.memo ? 80 : 0) + (en.note ? 130 : 0);
+  const c = document.createElement('canvas'); c.width = A; c.height = A + F;
+  const g = c.getContext('2d');
+  g.fillStyle = PAGE; g.fillRect(0, 0, A, A + F);
+  const art = document.createElement('canvas'); art.width = art.height = A;
+  renderArt(art.getContext('2d'), en.shapes, A, null);
+  g.drawImage(art, 0, 0);
+  g.fillStyle = 'rgba(43,38,34,0.12)'; g.fillRect(72, A, A - 144, 2);
+  const [y] = en.date.split('-');
+  g.fillStyle = '#2D2D2D'; g.textBaseline = 'top';
+  g.font = '500 40px "Kiwi Maru", "Hiragino Maru Gothic ProN", serif';
+  g.fillText(`${y}年${fmtDate(en.date)}`, 72, A + 56);
+  let ty = A + 124;
+  if (en.memo) { g.font = '500 50px "Kiwi Maru", "Hiragino Maru Gothic ProN", serif'; wrapText(g, en.memo, 72, ty, A - 144, 60, 1); ty += 80; }
+  if (en.note) { g.fillStyle = '#4A433D'; g.font = '400 36px "Kiwi Maru", "Hiragino Maru Gothic ProN", serif'; wrapText(g, en.note, 72, ty, A - 144, 52, 2); }
+  return c;
+}
+$('d-share').addEventListener('click', async () => {
+  const en = store.entries.find(x => x.id === detailId); if (!en) return;
+  const c = await exportCanvas(en);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  if (!blob) { $('d-status').textContent = '画像を作れませんでした。もう一度試してください。'; return; }
+  const name = `zunikki-${en.date}.png`;
+  try {
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const url = URL.createObjectURL(blob);
+  $('img-out').src = url; $('img-dl').href = url; $('img-dl').setAttribute('download', name);
+  $('img-sheet').hidden = false;
+});
+$('img-close').addEventListener('click', () => { $('img-sheet').hidden = true; });
+
+/* ============================================================
+   12. チュートリアル（仮）
+   ============================================================ */
+function startTutorial() {
+  tut = { i: 0 };
+  openEditor(newDoc('tutorial', { date: todayKey() }));
+  renderTut();
+}
+function renderTutFocus() {
+  for (const el of document.querySelectorAll('.pulse')) el.classList.remove('pulse');
+  const st = tut && TUTORIAL[tut.i];
+  if (st && st.focus) { const el = document.querySelector(st.focus); if (el) el.classList.add('pulse'); }
+}
+function renderTut() {
+  const st = TUTORIAL[tut.i];
+  $('tut-count').textContent = `${tut.i + 1} / ${TUTORIAL.length}`;
+  $('tut-text').textContent = st.text;
+  $('tut-next').hidden = !st.next;
+  $('tut-next').textContent = st.last ? 'はじめる' : 'つぎへ';
+  renderTutFocus();
+}
+function tutorialOn(ev) {
+  const st = tut && TUTORIAL[tut.i];
+  if (st && st.until && !tut.wait && st.until(ev)) {
+    tut.wait = true;
+    setTimeout(() => { if (tut) { tut.wait = false; advance(); } }, 350);
+  }
+}
+function advance() { if (!tut) return; tut.i++; if (tut.i >= TUTORIAL.length) finishTutorial(); else renderTut(); }
+function finishTutorial() {
+  tut = null; store.tutorialDone = true; persist();
+  for (const el of document.querySelectorAll('.pulse')) el.classList.remove('pulse');
+  $('tut').hidden = true; doc = null;
+  show('home');
+}
+$('tut-next').addEventListener('click', advance);
+$('tut-skip').addEventListener('click', finishTutorial);
+$('open-tutorial').addEventListener('click', startTutorial);
+
+/* ============================================================
+   13. 質感の調整（制作者用）
+   ============================================================ */
+const PREVIEW = [
+  { id: 'p1', type: 'circle', x: 300, y: 260, w: 300, h: 300, rot: 0, color: '#E2483A', seed: 21 },
+  { id: 'p2', type: 'square', x: 470, y: 300, w: 260, h: 260, rot: 0.25, color: '#4FA766', pattern: 'stripe', seed: 77 },
+  { id: 'p3', type: 'triangle', x: 690, y: 250, w: 300, h: 260, rot: 0, color: '#F4C02A', pattern: 'dots', seed: 140 },
+  { id: 'p4', type: 'line', x: 500, y: 430, w: 700, h: 34, rot: 0, color: '#2F2B2A', seed: 200 },
+  { id: 'p5', type: 'triangle', x: 470, y: 260, w: 200, h: 180, rot: 0, color: '#FBFBFB', opaque: true, seed: 33 },
+];
+function drawInkPreview() {
+  const c = $('ink-preview'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round((c.clientWidth || 340) * dpr);
+  c.width = w; c.height = Math.round(w / 2);
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = w;
+  renderArt(tmp.getContext('2d'), PREVIEW, w, null);
+  c.getContext('2d').drawImage(tmp, 0, w * 0.06, w, w / 2, 0, 0, w, w / 2);
+}
+function syncInkInputs() {
+  $('k-alpha').value = INK.alpha; $('k-grain').value = INK.grain; $('k-bleed').value = INK.bleed; 
+  $('k-handles').checked = !!store.handles;
+}
+{   // 制作者用の設定（発表のときのリセットなど）：ホームの「ずにっき」を2秒長押しで開く
+  let t = 0; const h1 = document.querySelector('#s-home h1');
+  h1.addEventListener('pointerdown', () => { t = setTimeout(() => { syncInkInputs(); $('ink-sheet').hidden = false; drawInkPreview(); }, 2000); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) h1.addEventListener(ev, () => clearTimeout(t));
+}
+$('k-close').addEventListener('click', () => { $('ink-sheet').hidden = true; renderHome(); });
+for (const [id, key] of [['k-alpha', 'alpha'], ['k-grain', 'grain'], ['k-bleed', 'bleed']]) {
+  $(id).addEventListener('input', e => { INK[key] = Number(e.target.value); store.ink = { ...INK }; persist(); inkChanged(); drawInkPreview(); });
+}
+$('k-handles').addEventListener('change', e => { store.handles = e.target.checked; persist(); });
+let wipeArmed = null;
+$('k-wipe').addEventListener('click', () => {   // 次の人に渡す前に：絵日記・書きかけを消して、チュートリアルからやり直す
+  const b = $('k-wipe');
+  if (!wipeArmed) { b.textContent = 'もう一度押すと、すべて消えます'; wipeArmed = setTimeout(() => { b.textContent = '絵日記をすべて消して最初から（発表用）'; wipeArmed = null; }, 2500); return; }
+  clearTimeout(wipeArmed); wipeArmed = null; b.textContent = '絵日記をすべて消して最初から（発表用）';
+  store.entries = []; store.draft = null; store.tutorialDone = false; persist();
+  $('ink-sheet').hidden = true;
+  startTutorial();
+});
+$('k-reset').addEventListener('click', () => {
+  Object.assign(INK, DEFAULT_INK); store.ink = null; persist();
+  grainCanvas = makeGrain(); inkChanged(); syncInkInputs(); drawInkPreview();
+});
+function useScanImage(src, quiet) {
+  const img = new Image();
+  img.onload = () => {
+    try { grainCanvas = grainFromImage(img); inkChanged(); drawInkPreview(); renderHome(); if (!quiet) toast('スキャンした質感を使っています'); }
+    catch (e) { if (!quiet) toast('この画像は読み込めませんでした'); }
+  };
+  img.onerror = () => { if (!quiet) toast('この画像は読み込めませんでした'); };
+  img.src = src;
+}
+$('k-file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => useScanImage(r.result); r.readAsDataURL(f);
+});
+if (SCAN_TEXTURE_URL) useScanImage(SCAN_TEXTURE_URL, true);
+
+/* ============================================================
+   14. はじめに
+   ============================================================ */
+if (!store.tutorialDone) startTutorial();
+else show('home');
+})();
+</script>
+
+</body>
+</html>
